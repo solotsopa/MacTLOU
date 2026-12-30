@@ -25,6 +25,10 @@ open out/eboot.app
 
 [Prerequisites](#prerequisites) lists what the build needs.
 
+### Smooth play on a MacBook Air
+
+Turn on **Options → Display → Lock at 30 frames per second** in the game. On an M2 MacBook Air (no fan) an outdoor scene in a window ran at 42 to 49 fps, with frames alternating between 1/60 and 1/30 s, and macOS slowed the processor as it warmed up. With the lock almost every frame took exactly 1/30 s.
+
 ---
 
 # PS4Recomp

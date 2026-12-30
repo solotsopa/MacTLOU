@@ -21,6 +21,10 @@ void ps4_vfs_init(const char *app_root, bool force_hint);
 // Returns the current app root path
 const char *ps4_vfs_get_app_root(void);
 
+// Files of the application root that also exist in host_dir (same relative path) are read from there;
+// NULL or "" = none. Set it before the guest starts: files that are already open do not change.
+void ps4_vfs_set_overlay(const char *host_dir);
+
 // Register a custom mount point: guest_prefix (e.g. "/temp0" or "/addcont0") -> host_path
 int ps4_vfs_mount(const char *guest_prefix, const char *host_path);
 

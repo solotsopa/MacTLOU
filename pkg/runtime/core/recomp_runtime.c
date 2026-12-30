@@ -601,9 +601,7 @@ static void start_watch(GuestContext *ctx) {
   fprintf(stderr, "[watch] watching guest 0x%llx len %zu\n", (unsigned long long)addr, len);
 }
 
-GuestContext *recomp_init_runtime_file(const char *image_filename,
-                                       size_t requested_mem_sz,
-                                       const char *prog_name) {
+FILE *recomp_open_guest_image(const char *image_filename) {
   char path[1024] = {0};
   FILE *fp = NULL;
 
@@ -654,7 +652,13 @@ GuestContext *recomp_init_runtime_file(const char *image_filename,
     strncpy(path, image_filename, sizeof(path) - 1);
     fp = fopen(path, "rb");
   }
+  return fp;
+}
 
+GuestContext *recomp_init_runtime_file(const char *image_filename,
+                                       size_t requested_mem_sz,
+                                       const char *prog_name) {
+  FILE *fp = recomp_open_guest_image(image_filename);
   if (!fp) {
     fprintf(stderr, "[ps4-recomp] Failed to open guest image file: %s\n",
             image_filename ? image_filename : "(null)");
@@ -682,7 +686,7 @@ GuestContext *recomp_init_runtime_file(const char *image_filename,
     // them under memory pressure instead of compressing or swapping them.
     if (mmap(ctx->mem_base, image_sz, PROT_READ | PROT_WRITE, MAP_FIXED | MAP_PRIVATE, fileno(fp), 0) ==
         MAP_FAILED) {
-      fprintf(stderr, "[ps4-recomp] Failed to map %s: %s\n", path, strerror(errno));
+      fprintf(stderr, "[ps4-recomp] Failed to map %s: %s\n", image_filename, strerror(errno));
       fclose(fp);
       return NULL;
     }

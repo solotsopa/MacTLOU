@@ -26,6 +26,8 @@ typedef enum {
     ST_GFX_BACKEND,
     ST_METAL3,
     ST_METAL4,
+    ST_BUTTON_ICONS,
+    ST_ASPECT,
     ST_COUNT
 } Ps4SettingsText;
 

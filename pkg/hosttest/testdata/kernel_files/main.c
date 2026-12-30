@@ -10,6 +10,7 @@
 //           EINVAL and a closed descriptor with EBADF: -1 and errno for the POSIX form, the
 //           ORBIS kernel error code for the sce form.
 
+#include "ps4_vfs.h"
 #include "../host_guest_mem.h"
 #include "ps4_syscalls.h"
 #include "ps4_hitch.h"
@@ -131,10 +132,60 @@ static void munlock_case(void) {
     CHECK(call(shim_sceKernelMunlock, A(p), page) != 0);
 }
 
+static void put_file(const char *path, const char *text) {
+    FILE *f = fopen(path, "w");
+    CHECK(f && fputs(text, f) >= 0 && fclose(f) == 0);
+}
+
+static char first_byte(const char *guest) {
+    char c = 0;
+    const int fd = ps4_vfs_open(guest, O_RDONLY, 0);
+    CHECK(fd >= 0 && ps4_vfs_read(fd, &c, 1) == 1);
+    ps4_vfs_close(fd);
+    return c;
+}
+
+// ps4_vfs_set_overlay: files of the overlay folder replace the application root's
+static void overlay_case(void) {
+    char root[] = "/tmp/ps4-overlay-XXXXXX", over[256], p[512];
+    CHECK(mkdtemp(root) != NULL);
+    snprintf(over, sizeof(over), "%s/over", root);
+    CHECK(mkdir(over, 0755) == 0);
+    snprintf(p, sizeof(p), "%s/a.bin", root);
+    put_file(p, "1");
+    snprintf(p, sizeof(p), "%s/b.bin", root);
+    put_file(p, "2");
+    snprintf(p, sizeof(p), "%s/a.bin", over);
+    put_file(p, "9");
+    setenv("PS4RECOMP_DATA_DIR", root, 1);
+    ps4_vfs_init(root, true);
+    CHECK(first_byte("/app0/a.bin") == '1');
+    ps4_vfs_set_overlay(over);
+    CHECK(first_byte("/app0/a.bin") == '9'); // replaced
+    CHECK(first_byte("/app0/b.bin") == '2'); // not in the overlay: the original
+    CHECK(ps4_vfs_open("/app0/none.bin", O_RDONLY, 0) < 0);
+    ps4_vfs_set_overlay(NULL);
+    CHECK(first_byte("/app0/a.bin") == '1');
+    snprintf(p, sizeof(p), "%s/a.bin", over);
+    unlink(p);
+    rmdir(over);
+    snprintf(p, sizeof(p), "%s/a.bin", root);
+    unlink(p);
+    snprintf(p, sizeof(p), "%s/b.bin", root);
+    unlink(p);
+    snprintf(p, sizeof(p), "%s/mnt/usb0", root); // made by ps4_vfs_init
+    rmdir(p);
+    snprintf(p, sizeof(p), "%s/mnt", root);
+    rmdir(p);
+    CHECK(rmdir(root) == 0);
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
     if (!strcmp(argv[1], "futimes")) {
         futimes_case();
+    } else if (!strcmp(argv[1], "overlay")) {
+        overlay_case();
     } else if (!strcmp(argv[1], "munlock")) {
         munlock_case();
     } else {

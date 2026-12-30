@@ -19,6 +19,7 @@
 #endif
 
 static char *g_app_root = NULL;
+static char g_overlay[1024]; // see ps4_vfs_set_overlay
 static pthread_mutex_t g_vfs_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 #define MAX_VIRTUAL_FILES 256
@@ -273,6 +274,12 @@ const char *ps4_vfs_get_app_root(void) {
   const char *root = g_app_root ? g_app_root : ".";
   pthread_mutex_unlock(&g_vfs_mutex);
   return root;
+}
+
+void ps4_vfs_set_overlay(const char *host_dir) {
+  pthread_mutex_lock(&g_vfs_mutex);
+  snprintf(g_overlay, sizeof(g_overlay), "%s", host_dir ? host_dir : "");
+  pthread_mutex_unlock(&g_vfs_mutex);
 }
 
 int ps4_vfs_mount(const char *guest_prefix, const char *host_path) {
@@ -564,7 +571,21 @@ int ps4_vfs_resolve(const char *guest_path, char *host_path,
       raw_host[sizeof(raw_host) - 1] = '\0';
     }
   }
+  char over[2048];
+  over[0] = '\0';
+  const size_t root_len = strlen(root);
+  if (g_overlay[0] && strncmp(raw_host, root, root_len) == 0 &&
+      raw_host[root_len] == '/') {
+    snprintf(over, sizeof(over), "%s%s", g_overlay, raw_host + root_len);
+  }
   pthread_mutex_unlock(&g_vfs_mutex);
+
+  struct stat over_st;
+  if (over[0] && strlen(over) < host_path_sz && stat(over, &over_st) == 0 &&
+      S_ISREG(over_st.st_mode)) {
+    snprintf(host_path, host_path_sz, "%s", over);
+    return 0;
+  }
 
   return case_insensitive_lookup(raw_host, host_path, host_path_sz);
 }

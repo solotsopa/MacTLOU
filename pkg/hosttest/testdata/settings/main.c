@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "ps4_aspect.h"
 #include "ps4_language.h"
 #include "ps4_settings_file.h"
 #include "ps4_settings_text.h"
@@ -107,28 +108,73 @@ static void file(void) {
     write_text("game.lang", "8\n");
     CHECK(!ps4_settings_file_load(g_dir, "CUSA1", "game", &s) && s.lang == 8);
     write_text("game.cfg", "lang=4\n");
-    CHECK(ps4_settings_file_load(g_dir, "CUSA1", "game", &s) && s.lang == 4 && s.vibration == 0); // older file: default kept
+    CHECK(ps4_settings_file_load(g_dir, "CUSA1", "game", &s) && s.lang == 4 && s.vibration == 0 && s.icons == 0 && s.aspect == 0); // older file: default kept
 
     write_text("CUSA1.cfg", "lang=1\nmetal=4\nother=x\n");
     CHECK(ps4_settings_file_load(g_dir, "CUSA1", "game", &s) && s.lang == 1 && s.metal == 4);
     s.lang = 10;
     s.vibration = 1;
+    s.icons = 1;
+    s.aspect = 1;
     char p[512], buf[256] = {0};
     snprintf(p, sizeof(p), "%s/CUSA1.cfg", g_dir);
     CHECK(ps4_settings_file_write(p, &s)); // keeps the lines of other writers
     FILE *f = fopen(p, "r");
     CHECK(f && fread(buf, 1, sizeof(buf) - 1, f) > 0);
     fclose(f);
-    CHECK(strstr(buf, "lang=10\n") && strstr(buf, "vibration=1\n") && strstr(buf, "metal=4\n") && strstr(buf, "other=x\n"));
+    CHECK(strstr(buf, "lang=10\n") && strstr(buf, "vibration=1\n") && strstr(buf, "metal=4\n") && strstr(buf, "other=x\n") && strstr(buf, "icons=1\n") && strstr(buf, "aspect=1\n"));
+    s.icons = 0;
+    s.aspect = 0;
+    CHECK(ps4_settings_file_read(p, &s) && s.icons == 1 && s.aspect == 1);
     snprintf(p, sizeof(p), "%s/missing/CUSA1.cfg", g_dir);
     CHECK(!ps4_settings_file_write(p, &s));
+}
+
+static bool detect(const char *name, const uint8_t *image, size_t n) {
+    write_file(name, image, n);
+    char p[512];
+    snprintf(p, sizeof(p), "%s/%s", g_dir, name);
+    FILE *f = fopen(p, "rb");
+    CHECK(f);
+    const bool found = ps4_aspect_detect(f);
+    fclose(f);
+    return found;
+}
+
+// The Last of Us Remastered 1.11: only its own initializer matches, and the display variables change only when
+// 16:10 is chosen and they hold what that initializer leaves.
+static void aspect(void) {
+    static const uint8_t init[] = {0x48, 0x8d, 0x05, 0x29, 0xef, 0xce, 0x00, 0xc5, 0xf8, 0x10, 0x0d, 0x31,
+                                   0xb6, 0x6b, 0x00, 0xc5, 0xf8, 0x57, 0xc0, 0xc7, 0x00, 0x00, 0x00, 0x00,
+                                   0x00, 0xc6, 0x40, 0x05, 0x00, 0xc6, 0x40, 0x04, 0x00, 0xc7, 0x40, 0x14,
+                                   0x00, 0x00, 0x00, 0x00, 0xc7, 0x40, 0x18, 0x39, 0x8e, 0xe3, 0x3f};
+    const size_t n = 0x17a0000;
+    uint8_t *mem = calloc(1, n);
+    CHECK(mem);
+    uint32_t *size = (uint32_t *)(mem + 0x179f828);
+    float *shape = (float *)(mem + 0x179f830); // pixel aspect; aspect is shape[2]
+    CHECK(!ps4_aspect_detect(NULL) && !detect("other", mem, 0xac0000) && !ps4_aspect_supported());
+    ps4_aspect_choose(true);
+    CHECK(!ps4_aspect_is_16_10() && !ps4_aspect_apply(mem, n)); // not a known game
+    memcpy(mem + 0xab08f0, init, sizeof(init));
+    CHECK(!detect("short", mem, 0xab0900)); // ends inside the code
+    CHECK(detect("game", mem, 0xac0000) && ps4_aspect_supported() && ps4_aspect_is_16_10());
+    CHECK(!ps4_aspect_apply(mem, n)); // before the initializer ran
+    size[0] = 1920, size[1] = 1080, shape[0] = 1.0f, shape[2] = 16.0f / 9.0f;
+    ps4_aspect_choose(false);
+    CHECK(!ps4_aspect_apply(mem, n) && shape[0] == 1.0f && shape[2] == 16.0f / 9.0f);
+    ps4_aspect_choose(true);
+    CHECK(ps4_aspect_apply(mem, n) && shape[2] == 1.6f && shape[0] > 0.8999f && shape[0] < 0.9001f);
+    mem[0xab08f0 + 3] ^= 1; // another build of the game
+    CHECK(!detect("build", mem, 0xac0000) && !ps4_aspect_is_16_10());
+    free(mem);
 }
 
 int main(int argc, char **argv) {
     CHECK(argc == 3);
     snprintf(g_dir, sizeof(g_dir), "%s", argv[2]);
     static const struct { const char *name; void (*fn)(void); } cases[] = {
-        {"pick", pick}, {"name", name}, {"texts", texts}, {"trp", trp}, {"file", file}};
+        {"pick", pick}, {"name", name}, {"texts", texts}, {"trp", trp}, {"file", file}, {"aspect", aspect}};
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
         if (strcmp(argv[1], cases[i].name) != 0) continue;
         cases[i].fn();

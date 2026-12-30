@@ -109,6 +109,10 @@ Once built, launch the game by double-clicking `<GameName>.app` in Finder, or ru
 
 The first launch of a game asks for its language, PS4 Pro mode, MetalFX upscaling, the FPS counter and controller vibration. The window is in your macOS language and offers the languages the game's data names (its trophy packs; every PS4 language when they are missing). Open it again with **⌘,** in the game, or by holding **Option** at launch. Upscaling, the FPS counter and vibration change at once; language and PS4 Pro mode need a restart, which the window offers.
 
+When the game folder (or the app's `Contents/SharedSupport`) has a `button-icons/xbox` folder with changed copies of game files, at the same relative paths, the window also offers **Button icons**: PlayStation (the game's own files) or Xbox (the files in that folder). It needs a restart too. `PS4_BUTTON_ICONS=playstation|xbox` overrides it.
+
+For The Last of Us Remastered 1.11 the window also offers **Screen shape**: 16:9 (the game's own) or 16:10, which fills a MacBook screen. The game still renders 1920x1080, but its camera shows more at the top and bottom. It needs a restart; `PS4_ASPECT=16:9|16:10` overrides it.
+
 ### App parameters
 
 `libSceAppContent` reads `USER_DEFINED_PARAM_1` through `USER_DEFINED_PARAM_4` from the game's `sce_sys/param.sfo`. If a dump has incorrect or missing metadata, launch the recompiled executable with `PS4_APPPARAM_USER1` set to the expected integer. `PS4_APPPARAM_USER2` through `PS4_APPPARAM_USER4` override the corresponding fields.

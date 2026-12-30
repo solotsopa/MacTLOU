@@ -11,6 +11,8 @@ extern "C" {
 
 // Runtime initialization and memory layout
 GuestContext *recomp_init_runtime(size_t guest_mem_sz, const uint8_t *elf_image, size_t image_size, const char *prog_name);
+// The guest image file, found next to the game data or in the .app; NULL when there is none.
+FILE *recomp_open_guest_image(const char *image_filename);
 GuestContext *recomp_init_runtime_file(const char *image_filename, size_t requested_mem_sz, const char *prog_name);
 void recomp_init_process_param(GuestContext *ctx, uint64_t proc_param_addr);
 // One module's PT_TLS block in the process's static TLS area, as the generator laid it out

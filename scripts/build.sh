@@ -79,7 +79,8 @@ CMAKE_GEN=()
 if command -v ninja &>/dev/null; then
     CMAKE_GEN=(-G Ninja)
 fi
-cmake -B "$GCN_BUILD_DIR" "${CMAKE_GEN[@]}" -DCMAKE_BUILD_TYPE="$GCN_BUILD_TYPE" -DGCN_BUILD_TOOLS=OFF 3rdparty/gcn-recompiler
+# bash 3.2 (macOS /bin/bash) with set -u calls an empty array unbound, so expand it only when it has entries.
+cmake -B "$GCN_BUILD_DIR" ${CMAKE_GEN[@]+"${CMAKE_GEN[@]}"} -DCMAKE_BUILD_TYPE="$GCN_BUILD_TYPE" -DGCN_BUILD_TOOLS=OFF 3rdparty/gcn-recompiler
 cmake --build "$GCN_BUILD_DIR" --target gcn_recompiler -j"$NCPU"
 cp "$GCN_BUILD_DIR/libgcn_recompiler.a" 3rdparty/gcn-recompiler/libgcn_recompiler.a
 

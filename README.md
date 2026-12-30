@@ -150,7 +150,7 @@ The first launch of a game asks for its language, PS4 Pro mode, MetalFX upscalin
 
 ## Controls & Input Mapping
 
-PS4Recomp provides native game controller support via Apple's GameController framework (DualShock 4, DualSense, Xbox Wireless, and Nintendo Switch controllers are detected automatically over Bluetooth or USB). A DualShock 4 or DualSense touch pad reports its click and up to two finger positions, like the PS4 pad (1920x943, each new finger gets a new id).
+PS4Recomp provides native game controller support via Apple's GameController framework (DualShock 4, DualSense, Xbox Wireless, and Nintendo Switch controllers are detected automatically over Bluetooth or USB). A DualShock 4 or DualSense touch pad reports its click and up to two finger positions, like the PS4 pad (1920x943, each new finger gets a new id). An Xbox controller has no touch pad: its View button is the touch pad click.
 
 Rumble (`scePadSetVibration`) works on every controller whose GameController profile has haptics (DualShock 4, DualSense, Xbox Wireless): the large and small motor drive the left and right grip. It is off by default: turn it on with **Controller vibration** in the settings window (**⌘,**), which saves the choice for that game, or with `PS4_VIBRATION=1`.
 

@@ -19,6 +19,8 @@
 // - A Switch Pro has no touch pad and no share button: its "-" (buttonOptions) is the touch pad
 //   click and "+" (buttonMenu) is OPTIONS. ZL and ZR are digital: pressed = a fully pulled
 //   trigger (L2/R2 255).
+// - An Xbox pad has no touch pad either: View (buttonOptions) is the touch pad click and Menu
+//   (buttonMenu) is OPTIONS. Its triggers and sticks are analog, read as a DualSense's.
 // - Sticks: a Switch Pro's sticks often reach only about 0.9. The largest stick radius seen on a
 //   stick (at least PS4_PAD_STICK_MIN_RANGE) is scaled to the full range, then a radial dead zone
 //   of PS4_PAD_STICK_DEADZONE is cut off and the rest stretched to 0..1. The byte of a stick at
@@ -56,10 +58,11 @@ extern "C" {
 #define PS4_PAD_TRIGGER_THRESHOLD 0.05f
 
 typedef enum {
-    PS4_PAD_KIND_GENERIC = 0, // Xbox, DualShock 4, DualSense, others
+    PS4_PAD_KIND_GENERIC = 0, // DualShock 4, DualSense, others
     PS4_PAD_KIND_NINTENDO,    // Switch Pro Controller, Joy-Con pair
     PS4_PAD_KIND_JOYCON_L,    // a single Joy-Con
     PS4_PAD_KIND_JOYCON_R,
+    PS4_PAD_KIND_XBOX,        // Xbox Wireless Controller
 } ps4_pad_kind;
 
 typedef enum { PS4_PAD_LAYOUT_POSITION = 0, PS4_PAD_LAYOUT_LABEL } ps4_pad_layout;

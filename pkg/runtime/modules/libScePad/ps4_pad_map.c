@@ -11,7 +11,13 @@ ps4_pad_kind ps4_pad_kind_from_category(const char *c) {
     if (!strcmp(c, "Switch Pro Controller") || !strcmp(c, "Nintendo Switch Joy-Con (L/R)")) return PS4_PAD_KIND_NINTENDO;
     if (!strcmp(c, "Nintendo Switch Joy-Con (L)")) return PS4_PAD_KIND_JOYCON_L;
     if (!strcmp(c, "Nintendo Switch Joy-Con (R)")) return PS4_PAD_KIND_JOYCON_R;
+    if (!strncmp(c, "Xbox", 4)) return PS4_PAD_KIND_XBOX; // GCProductCategoryXboxOne is "Xbox One"
     return PS4_PAD_KIND_GENERIC;
+}
+
+// Digital triggers and sticks that stop short of 1.0.
+static bool is_nintendo(ps4_pad_kind kind) {
+    return kind == PS4_PAD_KIND_NINTENDO || kind == PS4_PAD_KIND_JOYCON_L || kind == PS4_PAD_KIND_JOYCON_R;
 }
 
 ps4_pad_layout ps4_pad_layout_from_string(const char *s) {
@@ -74,7 +80,7 @@ void ps4_pad_map(ps4_pad_kind kind, ps4_pad_layout layout, const ps4_pad_gc_inpu
     uint8_t tb[2];
     for (int i = 0; i < 2; i++) {
         float v = t[i] < 0 ? 0 : t[i] > 1 ? 1 : t[i];
-        if (kind != PS4_PAD_KIND_GENERIC) v = pressed[i] || v > PS4_PAD_TRIGGER_THRESHOLD ? 1.0f : 0.0f; // digital ZL/ZR
+        if (is_nintendo(kind)) v = pressed[i] || v > PS4_PAD_TRIGGER_THRESHOLD ? 1.0f : 0.0f; // digital ZL/ZR
         else if (pressed[i] && v <= PS4_PAD_TRIGGER_THRESHOLD) v = 1.0f;
         if (v <= PS4_PAD_TRIGGER_THRESHOLD) v = 0; // a trigger at rest reads 0, as without this mapping
         tb[i] = (uint8_t)lroundf(v * 255.0f);
@@ -85,7 +91,7 @@ void ps4_pad_map(ps4_pad_kind kind, ps4_pad_layout layout, const ps4_pad_gc_inpu
     out->buttons = b;
     // Only Nintendo pads learn their sticks' range (theirs stop short of 1.0); on other pads a slow
     // push must not read as a full one, so their range is the full 1.0.
-    if (kind == PS4_PAD_KIND_GENERIC) cal->max_radius[0] = cal->max_radius[1] = 1.0f;
+    if (!is_nintendo(kind)) cal->max_radius[0] = cal->max_radius[1] = 1.0f;
     ps4_pad_stick(cal, 0, in->lx, in->ly, &out->lx, &out->ly);
     ps4_pad_stick(cal, 1, in->rx, in->ry, &out->rx, &out->ry);
 }

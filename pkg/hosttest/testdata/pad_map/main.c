@@ -34,7 +34,7 @@ static void case_kind(void) {
     CHECK(ps4_pad_kind_from_category("Nintendo Switch Joy-Con (L)") == PS4_PAD_KIND_JOYCON_L, "L");
     CHECK(ps4_pad_kind_from_category("Nintendo Switch Joy-Con (R)") == PS4_PAD_KIND_JOYCON_R, "R");
     CHECK(ps4_pad_kind_from_category("DualSense") == PS4_PAD_KIND_GENERIC, "dualsense");
-    CHECK(ps4_pad_kind_from_category("Xbox One") == PS4_PAD_KIND_GENERIC, "xbox");
+    CHECK(ps4_pad_kind_from_category("Xbox One") == PS4_PAD_KIND_XBOX, "xbox");
     CHECK(ps4_pad_kind_from_category(NULL) == PS4_PAD_KIND_GENERIC, "null");
     CHECK(ps4_pad_layout_from_string(NULL) == PS4_PAD_LAYOUT_POSITION, "default position");
     CHECK(ps4_pad_layout_from_string("position") == PS4_PAD_LAYOUT_POSITION, "position");
@@ -55,10 +55,11 @@ static void case_faces(void) {
         {"buttonX", 2, {{PS4_PADMAP_SQUARE, PS4_PADMAP_SQUARE}, {PS4_PADMAP_TRIANGLE, PS4_PADMAP_SQUARE}, {PS4_PADMAP_CIRCLE, PS4_PADMAP_SQUARE}}},
         {"buttonY", 3, {{PS4_PADMAP_TRIANGLE, PS4_PADMAP_TRIANGLE}, {PS4_PADMAP_SQUARE, PS4_PADMAP_TRIANGLE}, {PS4_PADMAP_TRIANGLE, PS4_PADMAP_TRIANGLE}}},
     };
-    const ps4_pad_kind kinds[4] = {PS4_PAD_KIND_GENERIC, PS4_PAD_KIND_NINTENDO, PS4_PAD_KIND_JOYCON_L, PS4_PAD_KIND_JOYCON_R};
-    const int row[4] = {0, 1, 2, 2};
+    const ps4_pad_kind kinds[5] = {PS4_PAD_KIND_GENERIC, PS4_PAD_KIND_NINTENDO, PS4_PAD_KIND_JOYCON_L, PS4_PAD_KIND_JOYCON_R,
+                                   PS4_PAD_KIND_XBOX};
+    const int row[5] = {0, 1, 2, 2, 0};
     for (unsigned i = 0; i < sizeof(t) / sizeof(t[0]); i++) {
-        for (int k = 0; k < 4; k++) {
+        for (int k = 0; k < 5; k++) {
             for (int l = 0; l < 2; l++) {
                 ps4_pad_gc_input in;
                 memset(&in, 0, sizeof(in));
@@ -86,9 +87,9 @@ static void case_buttons(void) {
         {"l3", offsetof(ps4_pad_gc_input, l3), PS4_PADMAP_L3},       {"r3", offsetof(ps4_pad_gc_input, r3), PS4_PADMAP_R3},
         {"menu", offsetof(ps4_pad_gc_input, menu), PS4_PADMAP_OPTIONS},
     };
-    const ps4_pad_kind kinds[3] = {PS4_PAD_KIND_GENERIC, PS4_PAD_KIND_NINTENDO, PS4_PAD_KIND_JOYCON_L};
+    const ps4_pad_kind kinds[4] = {PS4_PAD_KIND_GENERIC, PS4_PAD_KIND_NINTENDO, PS4_PAD_KIND_JOYCON_L, PS4_PAD_KIND_XBOX};
     for (unsigned i = 0; i < sizeof(t) / sizeof(t[0]); i++) {
-        for (int k = 0; k < 3; k++) {
+        for (int k = 0; k < 4; k++) {
             for (int l = 0; l < 2; l++) {
                 ps4_pad_gc_input in;
                 memset(&in, 0, sizeof(in));
@@ -108,7 +109,9 @@ static void case_touchpad(void) {
     in.options = true; // Switch Pro "-" = touch pad click, "+" = options
     CHECK(run(PS4_PAD_KIND_NINTENDO, PS4_PAD_LAYOUT_POSITION, in).buttons == PS4_PADMAP_TOUCH_PAD, "pro minus = touch pad");
     CHECK(run(PS4_PAD_KIND_JOYCON_R, PS4_PAD_LAYOUT_POSITION, in).buttons == PS4_PADMAP_TOUCH_PAD, "joy-con minus");
-    CHECK(run(PS4_PAD_KIND_GENERIC, PS4_PAD_LAYOUT_POSITION, in).buttons == PS4_PADMAP_OPTIONS, "xbox view = options (as before)");
+    CHECK(run(PS4_PAD_KIND_GENERIC, PS4_PAD_LAYOUT_POSITION, in).buttons == PS4_PADMAP_OPTIONS, "dualshock share = options (as before)");
+    CHECK(run(PS4_PAD_KIND_XBOX, PS4_PAD_LAYOUT_POSITION, in).buttons == PS4_PADMAP_TOUCH_PAD, "xbox view = touch pad");
+    CHECK(run(PS4_PAD_KIND_XBOX, PS4_PAD_LAYOUT_LABEL, in).buttons == PS4_PADMAP_TOUCH_PAD, "xbox view = touch pad (label)");
     memset(&in, 0, sizeof(in));
     in.menu = true;
     CHECK(run(PS4_PAD_KIND_NINTENDO, PS4_PAD_LAYOUT_LABEL, in).buttons == PS4_PADMAP_OPTIONS, "pro plus = options");
@@ -141,6 +144,9 @@ static void case_triggers(void) {
     in.l2 = 1.0f;
     m = run(PS4_PAD_KIND_GENERIC, PS4_PAD_LAYOUT_POSITION, in);
     CHECK(m.l2 == 255, "analog full");
+    in.l2 = 0.5f; // an Xbox trigger is analog too
+    m = run(PS4_PAD_KIND_XBOX, PS4_PAD_LAYOUT_POSITION, in);
+    CHECK(m.l2 == 128 && (m.buttons & PS4_PADMAP_L2), "xbox analog half: %d", m.l2);
 }
 
 static int near(int a, int b, int tol) { return a - b <= tol && b - a <= tol; }
@@ -204,6 +210,9 @@ static void case_sticks(void) {
     in.lx = 0.85f;
     ps4_pad_map(PS4_PAD_KIND_GENERIC, PS4_PAD_LAYOUT_POSITION, &in, &c2, &m);
     CHECK(m.lx > 128 && m.lx < 245, "generic 0.85: %d", m.lx);
+    memset(&c2, 0, sizeof(c2));
+    ps4_pad_map(PS4_PAD_KIND_XBOX, PS4_PAD_LAYOUT_POSITION, &in, &c2, &m);
+    CHECK(m.lx > 128 && m.lx < 245, "xbox 0.85: %d", m.lx);
     memset(&c2, 0, sizeof(c2));
     ps4_pad_map(PS4_PAD_KIND_NINTENDO, PS4_PAD_LAYOUT_POSITION, &in, &c2, &m);
     CHECK(m.lx == 255, "nintendo 0.85 seen as its range: %d", m.lx);

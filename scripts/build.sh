@@ -80,7 +80,11 @@ if command -v ninja &>/dev/null; then
     CMAKE_GEN=(-G Ninja)
 fi
 # bash 3.2 (macOS /bin/bash) with set -u calls an empty array unbound, so expand it only when it has entries.
-cmake -B "$GCN_BUILD_DIR" ${CMAKE_GEN[@]+"${CMAKE_GEN[@]}"} -DCMAKE_BUILD_TYPE="$GCN_BUILD_TYPE" -DGCN_BUILD_TOOLS=OFF 3rdparty/gcn-recompiler
+# The library's assertion messages name their source files: keep them relative to the repository, so that a
+# released binary has no path of the computer it was built on.
+GCN_PATH_FLAG="\"-ffile-prefix-map=$GCN_SRC/=\" \"-ffile-prefix-map=$REPO_ROOT/=\""
+cmake -B "$GCN_BUILD_DIR" ${CMAKE_GEN[@]+"${CMAKE_GEN[@]}"} -DCMAKE_BUILD_TYPE="$GCN_BUILD_TYPE" -DGCN_BUILD_TOOLS=OFF \
+    -DCMAKE_C_FLAGS="$GCN_PATH_FLAG" -DCMAKE_CXX_FLAGS="$GCN_PATH_FLAG" 3rdparty/gcn-recompiler
 cmake --build "$GCN_BUILD_DIR" --target gcn_recompiler -j"$NCPU"
 cp "$GCN_BUILD_DIR/libgcn_recompiler.a" 3rdparty/gcn-recompiler/libgcn_recompiler.a
 
@@ -105,7 +109,7 @@ cp 3rdparty/minimp3/minimp3.h "$STAGING_DIR/minimp3/"
 
 echo "=== [ps4-recomp] 4/5: Compiling standalone binary ==="
 mkdir -p bin
-go build -ldflags="$GO_LDFLAGS" -o bin/ps4-recomp ./cmd/ps4-recomp
+go build -trimpath -ldflags="$GO_LDFLAGS" -o bin/ps4-recomp ./cmd/ps4-recomp
 
 echo "=== [ps4-recomp] 5/5: Cleaning temporary staging area ==="
 # Clean staged files, preserving .gitkeep

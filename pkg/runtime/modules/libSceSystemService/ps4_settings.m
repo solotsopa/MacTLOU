@@ -315,6 +315,10 @@ void ps4_host_settings_init(void) {
     game_key(key, sizeof(key));
     if (!ps4_game_key_for_root(NULL, ps4_vfs_get_app_root(), base, sizeof(base))) snprintf(base, sizeof(base), "default");
     Ps4SettingsFile s = g_stored;
+    // An app can bring its own starting values; the user's saved settings replace them.
+    char defaults[1100];
+    snprintf(defaults, sizeof(defaults), "%s/default-settings.cfg", ps4_vfs_get_app_root());
+    ps4_settings_file_read(defaults, &s);
     const bool stored = ps4_settings_file_load(dir, key, base, &s);
     if (s.metal != 3 && s.metal != 4) s.metal = 3;
     if (s.lang < 0 || s.lang >= PS4_LANG_COUNT) s.lang = system_language(available_langs());

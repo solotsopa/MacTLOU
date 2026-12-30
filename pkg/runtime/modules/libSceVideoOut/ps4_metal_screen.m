@@ -355,6 +355,9 @@ static int metal_screen_init_main(int width, int height, const char *title) {
                                                  backing:NSBackingStoreBuffered
                                                    defer:NO];
         NSString *titleStr = title ? [NSString stringWithUTF8String:title] : @"PS4Recomp - Display";
+        // In an app bundle the window carries the game's own name.
+        NSString *gameName = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleDisplayName"];
+        if ([gameName isKindOfClass:NSString.class] && gameName.length > 0) titleStr = gameName;
         g_window_title = [titleStr copy];
         [g_window setTitle:titleStr];
         g_window.restorable = NO; // no remembered place from an earlier run

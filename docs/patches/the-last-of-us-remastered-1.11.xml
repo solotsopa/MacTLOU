@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Last of Us Remastered 1.11, for `ps4-recomp build -patches <this file> -patch <Name>`.
+     From https://github.com/ravencaio/tlou-remastered-pc (tools/probe_tlou.py, GPL-2.0-or-later).
+
+     GPU wait limit 20 s: the renderer stops the game when one frame takes over 2 s on the GPU, which many
+     shaders compiled at once can do. The compare and its message read a 20.0 of the executable instead of 2.0:
+       0xb3d887 vucomiss xmm0, [2.0f] -> [0x11025a8]     0xb3d92f vmovsd xmm0, [2.0] -> [0x10d16d8] -->
+<Patch>
+  <TitleID>
+    <ID>CUSA00552</ID>
+    <ID>CUSA00556</ID>
+  </TitleID>
+  <Metadata Name="GPU wait limit 20 s" AppVer="01.11" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x00f3d887" Value="C5F82E05194D5C00"/>
+      <Line Type="bytes" Address="0x00f3d92f" Value="C5FB1005A13D5900"/>
+    </PatchList>
+  </Metadata>
+</Patch>

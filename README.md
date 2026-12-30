@@ -63,29 +63,23 @@ open out/eboot.app
 
 <a id="mouse-controls"></a>
 
-| Action | Mouse and keyboard | PlayStation button |
-| :-- | :-- | :-- |
-| Move | `W` `A` `S` `D` or arrow keys | Left stick |
-| Walk slowly | hold `Left Control` | |
-| Look | Mouse | Right stick |
-| Aim | Right button or `Left Option` | L2 |
-| Fire | Left button or `R` | R2 |
-| Pause | `Esc` or `Backspace` | Options |
-| | `Space` or `Return` | ✕ |
-| | `C` | ◯ |
-| | `F` | ◻ |
-| | `E` | △ |
-| | `Left Shift` / `Tab` | L1 / R1 |
-| | `V` / `T` or middle button | L3 / R3 |
-| | `1` `2` `3` `4` or mouse wheel | D-pad ← → ↑ ↓ |
-| | `Q` / `` ` `` | Touch pad, left / right |
-| | `H` / `G` | Tilt / shake the controller |
-
-| On the Mac | |
+| PlayStation button | Mouse and keyboard |
 | :-- | :-- |
-| Full screen | `⌘ Return`, `⌃ ⌘ F` or `🌐 F` |
-| Free the pointer | `⌃ ⌘`, then click the picture to go back |
-| Settings | `⌘ ,` |
+| **Left stick** (move) | `W` `A` `S` `D` or arrow keys, with `Left Control` to walk |
+| **Right stick** (look) | Mouse |
+| **L2** (aim) | Right button or `Left Option` |
+| **R2** (fire) | Left button or `R` |
+| **L1** / **R1** | `Left Shift` / `Tab` |
+| **L3** / **R3** | `V` / `T` or middle button |
+| **Cross** / **Circle** | `Space` or `Return` / `C` |
+| **Square** / **Triangle** | `F` / `E` |
+| **D-pad** ← → ↑ ↓ | `1` `2` `3` `4`, or the wheel for ← → |
+| **Touch pad**, left / right | `Q` / `` ` `` |
+| **Options** (pause) | `Esc` or `Backspace` |
+| **Tilt** / **shake** | `H` / `G` |
+
+**Full screen:** `⌘ Return`, `⌃ ⌘ F` or `🌐 F`<br>
+**Free the pointer:** `⌃ ⌘`, then click the picture to go back
 
 On a trackpad, aim with `Left Option` and fire with `R`. On an Xbox controller, View is the touch pad.
 

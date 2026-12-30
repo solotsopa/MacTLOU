@@ -58,6 +58,8 @@ void LowerHardwareIntrinsics(IR::Program& program);
 void LowerPhisToRegsPass(IR::Program& program);
 void DeadCodeEliminationPass(IR::Program& program);
 void ConstantPropagationPass(IR::BlockList& program);
+/// PS4Recomp: soft shadow outlines of The Last of Us Remastered 1.11 (quarter_depth_pass.cpp).
+void QuarterDepthPass(IR::Program& program);
 void FlattenExtendedUserdataPass(IR::Program& program, const Profile& profile);
 void ReadLaneEliminationPass(IR::Program& program);
 // PS4Recomp (absent_lanes_pass.cpp, Profile::emulate_absent_lanes): reads of lanes a compute workgroup

@@ -111,6 +111,7 @@ IR::Program TranslateProgram(const std::span<const u32>& code, Pools& pools, Inf
         Shader::Optimization::AbsentLanesPass(program, started, x * y * z);
     }
     Shader::Optimization::ConstantPropagationPass(program.post_order_blocks);
+    Shader::Optimization::QuarterDepthPass(program);
     Shader::Optimization::ReadLaneEliminationPass(program);
     if (info.sw_stage == SwStage::TessellationControl) {
         Shader::Optimization::TessellationPreprocess(program, runtime_info);

@@ -1,3 +1,32 @@
+# MacTLOU
+
+The Last of Us Remastered as a native app on Apple Silicon Macs: a fork of **[PS4Recomp](https://github.com/wie-project/PS4Recomp)** with fixes and controls for that game. Everything else works as in PS4Recomp, and its README follows below.
+
+**No game files are included.** You need your own decrypted copy of the game; the fixes below are for version **1.11** (tested with `CUSA00556`).
+
+### What this fork adds
+
+- **Mouse and PC keyboard controls** that turn the game's camera and aim directly ([Mouse Controls](#mouse-controls)). The pointer is free in menus.
+- **Full screen** with `Control + Cmd + F`, `Cmd + Return` or `Globe + F`.
+- **Aiming** keeps its colours, and **soft shadows** have no outline.
+- **No stop** when a frame full of new shaders takes over 2 s (a patch, used below).
+- **Xbox controllers**: the View button is the touch pad click.
+- **Button icons** and **screen shape** (16:9 or 16:10) in the settings window ([Settings](#settings)). The icon pictures are changed game files, so they are not in here: the choice shows up only when you add your own.
+- `scripts/build.sh` works without Ninja on the bash that comes with macOS.
+
+### Build the game
+
+```bash
+git clone --recursive <this repository> && cd MacTLOU
+./scripts/build.sh
+./bin/ps4-recomp build /path/to/game -o out --patches docs/patches/the-last-of-us-remastered-1.11.xml --patch "GPU wait limit 20 s"
+open out/eboot.app
+```
+
+[Prerequisites](#prerequisites) lists what the build needs.
+
+---
+
 # PS4Recomp
 
 A macOS Apple Silicon ahead-of-time (AOT) static recompiler that translates PlayStation 4 (x86-64 ELF) binaries into native ARM64 executables and standalone `.app` bundles. No JIT, virtual machines, or MoltenVK required.
@@ -305,6 +334,11 @@ Special thanks to the open-source PlayStation emulation and research communities
 - **[OpenOrbis](https://github.com/OpenOrbis)** — Open-source PS4 toolchain and reverse engineering.
 - **[ps4libdoc](https://github.com/idc/ps4libdoc)** — Symbol dictionaries and NID-to-name mappings.
 - Forks of the project, which help to develop it further
+
+MacTLOU also uses the work of:
+
+- **[ravencaio/tlou-remastered-pc](https://github.com/ravencaio/tlou-remastered-pc)** (mainly Caio Magalhães) — mouse camera, stick and pushing methods, PC key layout, shadow outline fix, GPU wait limit.
+- **[Liawyer/TLOU-Remastered-Mac](https://github.com/Liawyer/TLOU-Remastered-Mac)** — the fix for the wrong colours while aiming.
 
 ---
 

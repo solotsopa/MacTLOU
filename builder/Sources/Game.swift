@@ -4,9 +4,8 @@
 import Foundation
 
 struct GameFolder: Equatable {
-    static let wantedVersion = "01.11"
-    /// The release MacTLOU is tested with, and the ones its frame limit patch is written for.
-    static let testedID = "CUSA00556", patchedIDs = ["CUSA00552", "CUSA00556"]
+    /// The release MacTLOU is tested with. The others are built the same way.
+    static let testedID = "CUSA00556", latestVersion = "01.11"
 
     let url: URL
     let title, titleID, version: String
@@ -25,13 +24,15 @@ struct GameFolder: Equatable {
         title = values["TITLE"] ?? ""
         titleID = values["TITLE_ID"] ?? ""
         version = values["APP_VER"] ?? values["VERSION"] ?? ""
-        let name = title.lowercased()
-        guard name.contains("last of us"), name.contains("remastered") else {
+        // Some releases have a translated title next to the English one; the level is only in this game.
+        let named = values.contains { $0.key.hasPrefix("TITLE") && $0.value.lowercased().contains("last of us") && $0.value.lowercased().contains("remastered") }
+        guard named || fm.fileExists(atPath: root.appendingPathComponent("build/ps4/main/world-tommys-dam.psarc").path) else {
             throw ModError("This is \(title.isEmpty ? "another game" : title). MacTLOU is only for The Last of Us Remastered.")
         }
     }
 
-    var isWantedVersion: Bool { version == Self.wantedVersion }
+    /// An update's folder has only the files that changed.
+    var isUpdateOnly: Bool { !FileManager.default.fileExists(atPath: url.appendingPathComponent("data.psarc").path) }
     var shortVersion: String { version.hasPrefix("0") ? String(version.dropFirst()) : version }
     var icon: URL { url.appendingPathComponent("sce_sys/icon0.png") }
 

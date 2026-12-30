@@ -21,7 +21,7 @@ echo "=== [builder] Compiling ==="
 xcrun swiftc -O -swift-version 5 -target arm64-apple-macos13 -o "$C/MacOS/MacTLOU Builder" builder/Sources/*.swift
 strip -x "$C/MacOS/MacTLOU Builder"
 cp bin/ps4-recomp "$C/Helpers/"
-cp docs/patches/the-last-of-us-remastered-1.11.xml LICENSE "$C/Resources/"
+cp LICENSE "$C/Resources/"
 
 ICONS="$(mktemp -d)/AppIcon.iconset"
 mkdir "$ICONS"

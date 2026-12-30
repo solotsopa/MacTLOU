@@ -63,9 +63,7 @@ final class Build: @unchecked Sendable {
         guard Tools.hasCommandLineTools else { throw ModError("Apple's command line tools are missing. Install them with: xcode-select --install") }
         guard Tools.hasLibraries else { throw ModError("Two libraries are missing. Install them with: \(Tools.homebrewCommand)") }
         if let u = options.update, u.titleID != options.game.titleID { throw ModError("The update is for \(u.titleID), but the game is \(options.game.titleID).") }
-        guard Self.version(options.game, options.update) == GameFolder.wantedVersion else {
-            throw ModError("This copy is version \(options.game.shortVersion). MacTLOU needs 1.11: add the folder of the game's 1.11 update.")
-        }
+        if let u = options.update, u.version < options.game.version { throw ModError("The update is version \(u.shortVersion), older than the game's \(options.game.shortVersion).") }
         let fm = FileManager.default
         guard fm.isWritableFile(atPath: options.destination.path) else { throw ModError("The app can't be saved in \(options.destination.path).") }
         if fm.fileExists(atPath: app.path), !options.replace { throw ModError("\(app.lastPathComponent) already exists in that folder.") }
@@ -127,7 +125,8 @@ final class Build: @unchecked Sendable {
         for f in [options.game, options.update].compactMap({ $0 }) {
             for x in try files(f.url) where !x.path.hasPrefix("button-icons/") { source[x.path] = (f.url, x.size) }
         }
-        for f in ["eboot.bin", "data.psarc", "patch.psarc", "build/ps4/main/common.psarc"] where source[f] == nil { throw ModError("\(f) is missing. The copy of the game or its update is not complete.") }
+        let updated = Self.version(options.game, options.update) == GameFolder.latestVersion ? ["patch.psarc"] : []
+        for f in ["eboot.bin", "data.psarc", "build/ps4/main/common.psarc"] + updated where source[f] == nil { throw ModError("\(f) is missing. The copy of the game or its update is not complete.") }
 
         let to = try options.destination.resourceValues(forKeys: volume)
         var needed = 4_000_000_000
@@ -174,15 +173,15 @@ final class Build: @unchecked Sendable {
         onLog("warning: " + s)
     }
 
-    static var resources: URL { Bundle.main.resourceURL! }
-
     private func compile(_ data: URL, into out: URL) throws -> URL {
         report(.analyze, 0)
         var arguments = ["build", data.path, "-o", out.path, "--json"]
-        if GameFolder.patchedIDs.contains(options.game.titleID) {
-            arguments += ["--patches", Self.resources.appendingPathComponent("the-last-of-us-remastered-1.11.xml").path, "--patch", "GPU wait limit 20 s"]
+        if Program(data.appendingPathComponent("eboot.bin"))?.is111 == true {
+            let patch = out.appendingPathExtension("xml")
+            try Data(Program.patchFile(titleID: options.game.titleID, version: Self.version(options.game, options.update)).utf8).write(to: patch)
+            arguments += ["--patches", patch.path, "--patch", Program.patchName]
         } else {
-            warn("The game still stops when a frame takes over 2 seconds: the patch for that is not made for \(options.game.titleID).")
+            warn("Three things are made for version 1.11 and left out here: the mouse camera (the mouse works as the right stick), the 16:10 picture, and the longer limit for slow frames.")
         }
         var failure = "", app: URL?
         let status = try start(Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/ps4-recomp"), arguments) { line in

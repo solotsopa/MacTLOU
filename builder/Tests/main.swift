@@ -82,6 +82,12 @@ for (format, name) in [(TextureRecord.bc1, "colour"), (TextureRecord.bc4, "one c
 var random = SeededRandom(11)
 expect(abs(random.unit() - 0.4523795535098186) < 1e-15 && abs(random.unit() - 0.559772386080496) < 1e-15, "the random numbers are the known ones")
 
+// Fonts
+func fontTable(_ width: Int) -> [UInt8] {
+    Array((["info face=\"x\"", "chars count=52"] + (Array(65...90) + Array(97...122)).map { "char id=\($0) x=0 y=0 width=\(width) height=20 xoffset=1 yoffset=2 xadvance=9 page=0 chnl=1" }).joined(separator: "\r\n").utf8)
+}
+expect(try FontFix.isFixed(main: fontTable(12), second: fontTable(12)) && !FontFix.isFixed(main: fontTable(12), second: fontTable(14)), "a font that is already right is left alone")
+
 // param.sfo
 func sfo(_ v: [(String, String)]) -> [UInt8] {
     func le(_ x: Int, _ n: Int) -> [UInt8] { be(x, n).reversed() }
@@ -96,17 +102,52 @@ func gameFolder(_ name: String, _ title: String, _ id: String, _ version: String
     return u
 }
 let game = try GameFolder(gameFolder("outer/game", "The Last of Us™ Remastered", "CUSA00556", "01.11"))
-expect(game.titleID == "CUSA00556" && game.isWantedVersion && game.shortVersion == "1.11", "a game folder is recognized")
+expect(game.titleID == "CUSA00556" && game.isUpdateOnly && game.shortVersion == "1.11", "a game folder is recognized")
 expect(game.appName == "The Last of Us Remastered", "the app gets the game's name")
 expect(try GameFolder(folder.appendingPathComponent("outer")).titleID == "CUSA00556", "a folder around the game works")
 expect(fails { _ = try GameFolder(gameFolder("part2", "The Last of Us™ Part II", "CUSA07820", "01.00")) }, "another game is refused")
 expect(fails { _ = try GameFolder.parameters(Array(sfo([("TITLE", "x")]).prefix(40))) }, "a damaged param.sfo is an error")
 
+let translated = try gameFolder("translated", "Одни из нас", "CUSA00557", "01.00")
+expect(fails { _ = try GameFolder(translated) }, "an unknown title is refused")
+try FileManager.default.createDirectory(at: translated.appendingPathComponent("build/ps4/main"), withIntermediateDirectories: true)
+try Data().write(to: translated.appendingPathComponent("build/ps4/main/world-tommys-dam.psarc"))
+expect(try GameFolder(translated).titleID == "CUSA00557", "another release is recognized by its levels")
+
+// The program, plain and in Sony's container
+func program(container: Bool, _ changes: [(Int, [UInt8])]) -> Data {
+    func le(_ x: Int, _ n: Int) -> [UInt8] { be(x, n).reversed() }
+    let length = 0x1102600, at = 0x4000, count = 2
+    var image = [UInt8](repeating: 0x90, count: length)
+    for (a, b) in changes { image.replaceSubrange(a..<a + b.count, with: b) }
+    var elf: [UInt8] = [0x7f, 0x45, 0x4c, 0x46, 2] + [UInt8](repeating: 0, count: 59)
+    elf.replaceSubrange(0x20..<0x28, with: le(64, 8)); elf.replaceSubrange(0x36..<0x3a, with: le(56, 2) + le(count, 2))
+    elf += le(4, 4) + [UInt8](repeating: 0, count: 52) // a header without code
+    elf += le(1, 4) + le(5, 4) + le(container ? 0 : at, 8) + le(0, 8) + le(0, 8) + le(length, 8) + le(length, 8) + le(0x4000, 8)
+    var head: [UInt8] = []
+    if container { head = [0x4f, 0x15, 0x3d, 0x1d] + [UInt8](repeating: 0, count: 20) + le(1, 2) + [UInt8](repeating: 0, count: 6) + le(1 << 20 | 0x800, 8) + le(at, 8) + le(length, 8) + le(length, 8) }
+    head += elf
+    return Data(head + [UInt8](repeating: 0, count: at - head.count) + image)
+}
+let known: [(Int, [UInt8])] = Program.waitLimit.map { ($0.address, $0.original) } + [
+    (0x11025a8, [0, 0, 0xa0, 0x41]), (0x10d16d8, [0, 0, 0, 0, 0, 0, 0x34, 0x40]),
+    (0x297440, [0x55, 0x48, 0x89, 0xe5, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x08, 0x01, 0x00, 0x00, 0x49, 0x89, 0xfd, 0x49])]
+for container in [false, true] {
+    let u = folder.appendingPathComponent("eboot.bin"), kind = container ? "in a container" : "as a plain ELF"
+    try program(container: container, known).write(to: u)
+    expect(Program(u)?.is111 == true, "the program of 1.11 is recognized \(kind)")
+    try program(container: container, Array(known.dropLast())).write(to: u)
+    expect(Program(u)?.is111 == false, "another program is not, \(kind)")
+}
+let patch = Program.patchFile(titleID: "CUSA00557", version: "01.11")
+expect(patch.contains("Address=\"0xf3d887\" Value=\"C5F82E05194D5C00\"") && patch.contains("Address=\"0xf3d92f\" Value=\"C5FB1005A13D5900\"") && patch.contains("<ID>CUSA00557</ID>"),
+       "the wait limit is the patch of docs/patches")
+
 // The checks before a build
 let out = folder.appendingPathComponent("out")
 try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 let old = try GameFolder(gameFolder("old", "The Last of Us™ Remastered", "CUSA00556", "01.00")), other = try GameFolder(gameFolder("other-update", "The Last of Us™ Remastered", "CUSA00552", "01.11"))
-for (what, o) in [("version 1.00 without the update", BuildOptions(game: old, destination: out)), ("an update of another release", BuildOptions(game: old, update: other, destination: out)),
+for (what, o) in [("an update older than the game", BuildOptions(game: game, update: old, destination: out)), ("an update of another release", BuildOptions(game: old, update: other, destination: out)),
                   ("an incomplete game", BuildOptions(game: game, destination: out)), ("a place inside of the game's folder", BuildOptions(game: game, destination: game.url))] {
     expect(fails { _ = try Build(o).run() }, "\(what) is refused")
 }

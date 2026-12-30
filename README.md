@@ -11,7 +11,7 @@
 Mouse, keyboard or controller. No emulator, no virtual machine.
 
 ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-M1%20and%20later-1f2328?style=flat-square&logo=apple&logoColor=white)
-![Game](https://img.shields.io/badge/CUSA00556-version%201.11-3f7a38?style=flat-square)
+![Game](https://img.shields.io/badge/game-every%20release-3f7a38?style=flat-square)
 ![Graphics](https://img.shields.io/badge/graphics-Metal-6e7781?style=flat-square)
 [![License](https://img.shields.io/badge/license-GPL--2.0-6e7781?style=flat-square)](LICENSE)
 
@@ -29,7 +29,7 @@ Mouse, keyboard or controller. No emulator, no virtual machine.
 
 > [!IMPORTANT]
 > **No game files are included.** You need your own decrypted copy of the game.<br>
-> MacTLOU is made for and tested with **CUSA00556** (the European release), updated to **1.11**.
+> Version **1.00**, **1.11** and other releases such as **CUSA00557** should all work. Only **CUSA00556** (Europe) 1.11 is tested so far.
 
 ## Features
 
@@ -43,6 +43,8 @@ Mouse, keyboard or controller. No emulator, no virtual machine.
 | **Full screen** | `⌘ Return`, or 16:10 to fill a MacBook's screen |
 | **Cleaner picture** | Right colours while aiming, no outlines around soft shadows |
 | **Fewer stops** | The game no longer quits when a frame takes over 2 seconds |
+
+<sub>Mouse aiming, 16:10 and "fewer stops" need version 1.11 of the game. With other versions the mouse works as the right stick.</sub>
 
 ## Get started
 
@@ -66,7 +68,7 @@ The second one needs [Homebrew](https://brew.sh).
 
 ### 2. Drop your game folder in
 
-It's the folder with `eboot.bin` and `sce_sys`. If your copy is older than 1.11, the builder asks for the update's folder too.
+It's the folder with `eboot.bin` and `sce_sys`. Any release and version is fine. If you also have the 1.11 update, add its folder: the game loads much faster with it.
 
 <img alt="The builder with a game folder chosen: The Last of Us Remastered, CUSA00556, version 1.11" src="images/guide-1.png" width="460">
 
@@ -103,7 +105,7 @@ This makes `dist/MacTLOU Builder.app`. To build a game without the window:
 "dist/MacTLOU Builder.app/Contents/MacOS/MacTLOU Builder" --cli --game /path/to/game --to /Applications
 ```
 
-`--update` adds the folder of the 1.11 update. `--no-buttons` and `--no-font` leave out those extras.
+`--update` adds the folder of a game update. `--no-buttons` and `--no-font` leave out those extras.
 
 </details>
 
@@ -161,7 +163,9 @@ With mouse controls off, the keyboard has [PS4Recomp's layout](https://github.co
 
 ## Tested
 
-**MacTLOU:** `CUSA00556` 1.11 on an M2 MacBook Air, in the early chapters of the story. The later chapters, Left Behind and Factions are untested, and so are climbing and pushing objects with the mouse. The lettering fix was checked in the game in Greek; Czech, Russian and Turkish use the same corrected font. Other CUSA numbers may work, but nobody has tried them with MacTLOU yet.
+**MacTLOU:** `CUSA00556` 1.11 on an M2 MacBook Air, in the early chapters of the story. The later chapters, Left Behind and Factions are untested, and so are climbing and pushing objects with the mouse. The lettering fix was checked in the game in Greek; Czech, Russian and Turkish use the same corrected font.
+
+**Untested, but should work:** version 1.00, and other releases such as `CUSA00552` and `CUSA00557`. Version 1.00 of `CUSA00556` ran through the menu and the start of the prologue here, before MacTLOU's own changes. Three things only work with the 1.11 program, which the builder recognizes by itself: the mouse camera (otherwise the mouse is the right stick), 16:10, and the longer limit for slow frames.
 
 **Reported by others,** with their own projects:
 

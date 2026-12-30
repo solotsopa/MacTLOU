@@ -30,8 +30,10 @@ final class Model: ObservableObject {
         return (try? u.checkResourceIsReachable()) == true ? u : URL(fileURLWithPath: "/Applications")
     }
 
-    var needsUpdate: Bool { game.map { !$0.isWantedVersion && update == nil } ?? false }
-    var canBuild: Bool { game != nil && !needsUpdate && hasTools && hasLibraries }
+    var version: String { game.map { Build.version($0, update) } ?? "" }
+    var isTested: Bool { game?.titleID == GameFolder.testedID && version == GameFolder.latestVersion }
+    var canUpdate: Bool { game != nil && version < GameFolder.latestVersion }
+    var canBuild: Bool { game != nil && hasTools && hasLibraries }
     var isBuilding: Bool { if case .building = phase { return true } else { return false } }
 
     func checkTools() {
@@ -43,13 +45,27 @@ final class Model: ObservableObject {
         problem = nil
         do {
             let f = try GameFolder(url)
-            if let g = game, needsUpdate, f.isWantedVersion, f.titleID == g.titleID, f.url != g.url {
-                update = f
+            if f.isUpdateOnly {
+                guard game != nil else { throw ModError("This is only an update. Choose the game's folder first, then this one.") }
+                try use(update: f)
             } else {
                 game = f
                 update = nil
             }
         } catch { problem = error.localizedDescription }
+    }
+
+    func pickUpdate() {
+        guard let u = pick("Choose the folder of the game's update") else { return }
+        problem = nil
+        do { try use(update: GameFolder(u)) } catch { problem = error.localizedDescription }
+    }
+
+    private func use(update f: GameFolder) throws {
+        guard let g = game else { return }
+        guard f.titleID == g.titleID else { throw ModError("The update is for \(f.titleID), but the game is \(g.titleID).") }
+        guard f.version > g.version else { throw ModError("This folder is version \(f.shortVersion), which is not newer than the game.") }
+        update = f
     }
 
     func pickGame() { if let u = pick("Choose the folder of your game copy") { choose(u) } }
@@ -258,19 +274,17 @@ private struct SetupView: View {
                     Spacer()
                     Button("Change…") { model.pickGame() }
                 }
-                if model.needsUpdate {
+                if !model.isTested {
                     HStack {
-                        Label("MacTLOU needs version 1.11", systemImage: "arrow.up.circle").foregroundStyle(.orange)
+                        Label(model.canUpdate ? "Untested, but should work. 1.11 loads faster." : "Untested, but should work.", systemImage: "info.circle").foregroundStyle(.secondary)
                         Spacer()
-                        Button("Add update folder…") { model.pickGame() }
+                        if model.canUpdate { Button("Add update…") { model.pickUpdate() } }
                     }
-                } else if g.titleID != GameFolder.testedID {
-                    Label("Only \(GameFolder.testedID) is tested. This one may work.", systemImage: "info.circle").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else {
                 Image(systemName: "folder.badge.plus").font(.system(size: 30)).foregroundStyle(leaf)
                 Text("Drop your game folder here").font(.headline)
-                Text("The Last of Us Remastered 1.11, decrypted").foregroundStyle(.secondary)
+                Text("The Last of Us Remastered, decrypted").foregroundStyle(.secondary)
                 Button("Choose…") { model.pickGame() }
             }
         }

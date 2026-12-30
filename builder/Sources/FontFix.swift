@@ -61,6 +61,13 @@ enum FontFix {
         return t
     }()
 
+    /// Whether the second font already has the normal English letters, as in an app made earlier.
+    static func isFixed(main: [UInt8], second: [UInt8]) throws -> Bool {
+        let normal = try BitmapFont(main), other = try BitmapFont(second)
+        func measures(_ f: BitmapFont, _ id: Int) -> [Int]? { f.chars[id].map { [$0.width, $0.height, $0.xOffset, $0.yOffset, $0.advance] } }
+        return (Array(65...90) + Array(97...122)).allSatisfy { measures(normal, $0) != nil && measures(normal, $0) == measures(other, $0) }
+    }
+
     static func build(main: [UInt8], mainSheet: [UInt8], second: [UInt8], secondSheet: [UInt8]) throws -> (font: [UInt8], sheet: [UInt8]) {
         let normal = try BitmapFont(main), old = try BitmapFont(second)
         let normalSheet = try Sheet(mainSheet, "main_0.tga"), oldSheet = try Sheet(secondSheet, "russian_00.tga"), din = try dinFont(32)

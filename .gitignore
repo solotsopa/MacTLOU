@@ -5,6 +5,7 @@ tools/
 /ps4recomp
 /bin/
 /build/
+/dist/
 /3rdparty/*
 .vscode/
 libgcn_recompiler.a

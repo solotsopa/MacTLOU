@@ -109,7 +109,7 @@ Once built, launch the game by double-clicking `<GameName>.app` in Finder, or ru
 
 The first launch of a game asks for its language, PS4 Pro mode, MetalFX upscaling, the FPS counter and controller vibration. The window is in your macOS language and offers the languages the game's data names (its trophy packs; every PS4 language when they are missing). Open it again with **⌘,** in the game, or by holding **Option** at launch. Upscaling, the FPS counter and vibration change at once; language and PS4 Pro mode need a restart, which the window offers.
 
-When the game folder (or the app's `Contents/SharedSupport`) has a `button-icons/xbox` folder with changed copies of game files, at the same relative paths, the window also offers **Button icons**: PlayStation (the game's own files) or Xbox (the files in that folder). It needs a restart too. `PS4_BUTTON_ICONS=playstation|xbox` overrides it.
+When the game folder (or the app's `Contents/SharedSupport`) has a `button-icons/xbox` or `button-icons/pc` folder with changed copies of game files, at the same relative paths, the window also offers **Button icons**: PlayStation (the game's own files), Xbox or PC (the files in that folder; PC is meant for keyboard and mouse prompts). It needs a restart too. `PS4_BUTTON_ICONS=playstation|xbox|pc` overrides it.
 
 For The Last of Us Remastered 1.11 the window also offers **Screen shape**: 16:9 (the game's own) or 16:10, which fills a MacBook screen. The game still renders 1920x1080, but its camera shows more at the top and bottom. It needs a restart; `PS4_ASPECT=16:9|16:10` overrides it.
 
@@ -185,6 +185,30 @@ The layout is made for a laptop keyboard: the left hand rests on `WASD`, the rig
 | **Quit Application**       | `Cmd + Q`                  | Cleanly terminate runtime                               |
 
 Keys held when the game window loses the focus (for example on `Cmd + Tab`) are released. A connected controller and the keyboard work at the same time.
+
+### Mouse Controls
+
+With **Mouse controls** in the settings window (**⌘,**; on by default), the game window captures the pointer while you play, and the keyboard has the layout below instead of the one above. The pointer is free until play starts, in the pause menu (`Escape`), in the settings window (`Cmd + ,`) and in other apps; `Control + Cmd` frees it at any time. A click in the picture gives it to the game. `Control + Cmd + F`, `Cmd + Return` or `Globe + F` switches to full screen and back. A controller keeps working. `PS4_MOUSE_PAD=0|1` overrides the setting.
+
+| PS4 Controller Input     | Key or mouse                                             |
+| ------------------------ | -------------------------------------------------------- |
+| **Left Stick**           | `W` `A` `S` `D` or `↑` `←` `↓` `→`; walk with `Left Control` |
+| **Right Stick**          | Mouse                                                    |
+| **✕** / **◯**            | `Space` or `Return` / `C`                                |
+| **◻** / **△**            | `F` / `E`                                                |
+| **L1** / **R1**          | `Left Shift` / `Tab`                                     |
+| **L2** / **R2**          | Right button or `Left Option` / left button or `R`       |
+| **L3** / **R3**          | `V` / `T` or middle button                               |
+| **D-Pad ← → ↑ ↓**        | `1` `2` `3` `4`; wheel down is ←, wheel up is →          |
+| **Options**              | `Escape` or `Backspace`                                  |
+| **Touch Pad Click**      | `Q` (left half), `` ` `` (right half)                    |
+| **Motion**               | `H` tilt sideways, `G` shake                             |
+
+In most games the mouse is the right stick, which follows its speed. In The Last of Us Remastered 1.11 it turns the game's own camera and aim directly, without the stick's dead zone and speed limit; **Mouse speed** sets how far. The stick is used where the game has another camera (climbing, cutscenes), and there it may turn faster than a controller's. A pushed dumpster or pallet turns to where the camera looks. `PS4_MOUSE_LOOK=0` uses the stick everywhere; `PS4_MOUSE_LOOK_DEBUG=1` logs each turn.
+
+On a trackpad, `Left Option` aims and `R` fires, as it cannot hold one button and click the other. A mouse works better.
+
+The camera, stick and pushing methods and the key layout are from [ravencaio/tlou-remastered-pc](https://github.com/ravencaio/tlou-remastered-pc).
 
 ### Mouse, Microphone and Network
 

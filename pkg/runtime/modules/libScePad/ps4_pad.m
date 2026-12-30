@@ -11,6 +11,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "ps4_mouse_look.h"
 #include "ps4_pad.h"
 #include "ps4_pad_map.h"
 #include "ps4_pad_motion.h"
@@ -535,6 +536,7 @@ typedef enum {
   PAD_KEY_TOUCH_RIGHT, // touch pad click with a finger on the right half (ps4_pad_touch.h)
   PAD_KEY_TILT,        // hold the pad sideways (rolled 90 degrees, right side up)
   PAD_KEY_SHAKE,       // rattle the pad (1 g at 6 Hz, up and down) while held
+  PAD_KEY_WALK,        // the left stick is limited to WALK_SPEED while held
 } PadKeyKind;
 
 typedef struct {
@@ -581,6 +583,44 @@ static const PadKeyBinding k_pad_keys[] = {
     {45, PAD_KEY_SHAKE, 0}, // N
 };
 
+// The layout while mouse controls are on (README "Mouse Controls"): the usual keys of a PC game, after
+// https://github.com/ravencaio/tlou-remastered-pc. The mouse buttons are L2 and R2.
+static const PadKeyBinding k_pc_keys[] = {
+    {13, PAD_KEY_LS_UP, 0},                           // W
+    {1, PAD_KEY_LS_DOWN, 0},                          // S
+    {0, PAD_KEY_LS_LEFT, 0},                          // A
+    {2, PAD_KEY_LS_RIGHT, 0},                         // D
+    {126, PAD_KEY_LS_UP, 0},                          // Up Arrow
+    {125, PAD_KEY_LS_DOWN, 0},                        // Down Arrow
+    {123, PAD_KEY_LS_LEFT, 0},                        // Left Arrow
+    {124, PAD_KEY_LS_RIGHT, 0},                       // Right Arrow
+    {49, PAD_KEY_BUTTON, ORBIS_PAD_BUTTON_CROSS},     // Space
+    {36, PAD_KEY_BUTTON, ORBIS_PAD_BUTTON_CROSS},     // Return
+    {8, PAD_KEY_BUTTON, ORBIS_PAD_BUTTON_CIRCLE},     // C
+    {3, PAD_KEY_BUTTON, ORBIS_PAD_BUTTON_SQUARE},     // F
+    {14, PAD_KEY_BUTTON, ORBIS_PAD_BUTTON_TRIANGLE},  // E
+    {56, PAD_KEY_BUTTON, ORBIS_PAD_BUTTON_L1},        // Left Shift
+    {48, PAD_KEY_BUTTON, ORBIS_PAD_BUTTON_R1},        // Tab
+    {58, PAD_KEY_BUTTON, ORBIS_PAD_BUTTON_L2},        // Left Option: a trackpad cannot hold one button and
+    {15, PAD_KEY_BUTTON, ORBIS_PAD_BUTTON_R2},        // R             click the other
+    {9, PAD_KEY_BUTTON, ORBIS_PAD_BUTTON_L3},         // V
+    {17, PAD_KEY_BUTTON, ORBIS_PAD_BUTTON_R3},        // T
+    {18, PAD_KEY_BUTTON, ORBIS_PAD_BUTTON_LEFT},      // 1
+    {19, PAD_KEY_BUTTON, ORBIS_PAD_BUTTON_RIGHT},     // 2
+    {20, PAD_KEY_BUTTON, ORBIS_PAD_BUTTON_UP},        // 3
+    {21, PAD_KEY_BUTTON, ORBIS_PAD_BUTTON_DOWN},      // 4
+    {53, PAD_KEY_BUTTON, ORBIS_PAD_BUTTON_OPTIONS},   // Escape
+    {51, PAD_KEY_BUTTON, ORBIS_PAD_BUTTON_OPTIONS},   // Backspace
+    {12, PAD_KEY_BUTTON, ORBIS_PAD_BUTTON_TOUCH_PAD}, // Q (finger on the left half)
+    {50, PAD_KEY_TOUCH_RIGHT, 0},                     // ` (finger on the right half)
+    {4, PAD_KEY_TILT, 0},                             // H
+    {5, PAD_KEY_SHAKE, 0},                            // G
+    {59, PAD_KEY_WALK, 0},                            // Left Control
+};
+static bool g_pc_layout;
+static bool g_key_walk;
+static bool g_key_down[128]; // by key code
+
 static uint8_t g_key_held[PAD_KEY_RS_RIGHT + 1]; // stick direction keys held, by PadKeyKind
 static int g_key_sideways = 0;
 static int g_key_shake = 0;
@@ -591,17 +631,43 @@ static uint8_t key_axis(uint8_t negative, uint8_t positive) {
   return negative ? 0 : 255;
 }
 
+// Walking: the left stick, keys or controller, goes only to WALK_SPEED of a full push. The limit slides down
+// from where the stick is: a sudden drop reads as letting go, and the player stops first.
+#define WALK_SPEED 0.75f
+#define WALK_RAMP_US 500000.0f // from a full push to none
+static void limit_left_stick(uint8_t *lx, uint8_t *ly) {
+  static float limit = 1;
+  static uint64_t last;
+  const uint64_t now = get_time_micros();
+  const float dt = (float)(now - last < 100000 ? now - last : 100000);
+  last = now;
+  if (!g_key_walk) {
+    limit = 1;
+    return;
+  }
+  const float x = (float)(*lx - 128), y = (float)(*ly - 128), length = hypotf(x, y) / 127.5f;
+  if (limit > WALK_SPEED) limit = fmaxf(WALK_SPEED, fminf(limit, length) - dt / WALK_RAMP_US);
+  if (length <= limit) return;
+  *lx = (uint8_t)lrintf(128 + x * limit / length);
+  *ly = (uint8_t)lrintf(128 + y * limit / length);
+}
+
 // Applies one key press or release; g_pad_mutex must be held.
 static void pad_key_apply(unsigned short keyCode, int isDown) {
-  const PadKeyBinding *b = NULL;
-  for (size_t i = 0; i < sizeof(k_pad_keys) / sizeof(k_pad_keys[0]); i++) {
-    if (k_pad_keys[i].code == keyCode) {
-      b = &k_pad_keys[i];
+  const PadKeyBinding *b = NULL, *keys = g_pc_layout ? k_pc_keys : k_pad_keys;
+  const size_t n = g_pc_layout ? sizeof(k_pc_keys) / sizeof(k_pc_keys[0]) : sizeof(k_pad_keys) / sizeof(k_pad_keys[0]);
+  for (size_t i = 0; i < n; i++) {
+    if (keys[i].code == keyCode) {
+      b = &keys[i];
       break;
     }
   }
   if (!b) return;
   isDown = isDown ? 1 : 0;
+  g_key_down[keyCode] = isDown;
+  for (size_t i = 0; i < n && !isDown; i++) {
+    if (g_key_down[keys[i].code] && keys[i].kind == b->kind && keys[i].button == b->button) return; // still held
+  }
 
   switch ((PadKeyKind)b->kind) {
   case PAD_KEY_LS_UP: case PAD_KEY_LS_DOWN: case PAD_KEY_LS_LEFT: case PAD_KEY_LS_RIGHT:
@@ -637,33 +703,79 @@ static void pad_key_apply(unsigned short keyCode, int isDown) {
       else g_shake.end_us = now;
     }
     break;
+  case PAD_KEY_WALK:
+    g_key_walk = isDown;
+    break;
+  }
+}
+
+// A key pressed and released between two pad reads (a slow frame) still counts: its release waits until the
+// game has seen it for KEY_TAP_US.
+#define KEY_TAP_US 50000u
+static struct {
+  bool unseen, release;
+  uint64_t seen_us;
+} g_key_tap[128];
+
+static void see_key_taps(void) { // at a pad read, before its result is made
+  const uint64_t now = get_time_micros();
+  for (unsigned short code = 0; code < 128; code++) {
+    if (g_key_tap[code].unseen) {
+      g_key_tap[code].unseen = false;
+      g_key_tap[code].seen_us = now;
+    } else if (g_key_tap[code].release && now - g_key_tap[code].seen_us >= KEY_TAP_US) {
+      g_key_tap[code].release = false;
+      pad_key_apply(code, 0);
+    }
   }
 }
 
 void ps4_pad_handle_key(unsigned short keyCode, int isDown) {
+  if (keyCode >= 128) return;
   pthread_mutex_lock(&g_pad_mutex);
-  pad_key_apply(keyCode, isDown);
+  if (isDown) {
+    if (!g_key_down[keyCode]) g_key_tap[keyCode].unseen = true;
+    g_key_tap[keyCode].release = false;
+    pad_key_apply(keyCode, 1);
+  } else if (g_key_down[keyCode] && g_key_tap[keyCode].unseen) {
+    g_key_tap[keyCode].release = true;
+  } else if (!g_key_tap[keyCode].release) {
+    pad_key_apply(keyCode, 0);
+  }
   pthread_mutex_unlock(&g_pad_mutex);
 }
 
 void ps4_pad_handle_flags(unsigned short keyCode, uintptr_t modifierFlags) {
-  // Shift and Option arrive as flag changes, not key presses: keyCode names the modifier key
+  // Shift, Option and Control arrive as flag changes, not key presses: keyCode names the modifier key
   // that changed, and its device-dependent flag (IOLLEvent.h) says whether that side is down.
   uintptr_t mask;
   switch (keyCode) {
   case 56: mask = NX_DEVICELSHIFTKEYMASK; break; // Left Shift
   case 60: mask = NX_DEVICERSHIFTKEYMASK; break; // Right Shift
   case 58: mask = NX_DEVICELALTKEYMASK; break;   // Left Option
+  case 59: mask = NX_DEVICELCTLKEYMASK; break;   // Left Control
   case 61: mask = NX_DEVICERALTKEYMASK; break;   // Right Option
   default: return;
   }
   ps4_pad_handle_key(keyCode, (modifierFlags & mask) != 0);
 }
 
+static void release_keys_locked(void) {
+  memset(g_key_tap, 0, sizeof(g_key_tap));
+  for (unsigned short code = 0; code < 128; code++) pad_key_apply(code, 0);
+}
+
 void ps4_pad_release_keys(void) {
   pthread_mutex_lock(&g_pad_mutex);
-  for (size_t i = 0; i < sizeof(k_pad_keys) / sizeof(k_pad_keys[0]); i++) {
-    pad_key_apply(k_pad_keys[i].code, 0);
+  release_keys_locked();
+  pthread_mutex_unlock(&g_pad_mutex);
+}
+
+void ps4_pad_set_pc_layout(bool on) {
+  pthread_mutex_lock(&g_pad_mutex);
+  if (on != g_pc_layout) {
+    release_keys_locked(); // by the layout they were pressed in
+    g_pc_layout = on;
   }
   pthread_mutex_unlock(&g_pad_mutex);
 }
@@ -673,6 +785,8 @@ void ps4_pad_release_keys(void) {
 // order (a "shot" after a "w" is taken when the wait has ended):
 //   p <hexmask> <dur_ms> [<lx> <ly> [<rx> <ry>]]  hold buttons/sticks for dur_ms
 //   w <ms>                                       wait (neutral pad)
+//   m <dx> <dy> <ms> [<hexmask>]                 move a captured mouse by dx, dy points over ms,
+//                                                holding buttons
 //   pf <hexmask> <flips> [<lx> <ly> [<rx> <ry>]]  hold buttons/sticks for submitted video flips
 //   wf <flips>                                    wait for submitted video flips (neutral pad)
 //   shot                                         save a screenshot of the next frame
@@ -695,7 +809,7 @@ typedef enum {
   PAD_CTL_HOLD, PAD_CTL_SHOT, PAD_CTL_DUMPRT, PAD_CTL_DUMPDRAWS, PAD_CTL_TRACE, PAD_CTL_GPUCAPTURE, PAD_CTL_CLOSE,
   PAD_CTL_TERMINATE
 } PadCtlKind;
-typedef struct { PadCtlKind kind; long dur; uint32_t mask; int lx, ly, rx, ry, in_flips; } PadCtlCmd;
+typedef struct { PadCtlKind kind; long dur; uint32_t mask; int lx, ly, rx, ry, in_flips; bool mouse; double dx, dy; } PadCtlCmd;
 
 static void ps4_pad_control_action(PadCtlKind kind) {
   switch (kind) {
@@ -763,6 +877,13 @@ static void ps4_pad_control_file(uint32_t *buttons, uint8_t *lx, uint8_t *ly, ui
       cmd.kind = PAD_CTL_CLOSE;
     } else if (strncmp(line, "terminate", 9) == 0) {
       cmd.kind = PAD_CTL_TERMINATE;
+    } else if (line[0] == 'm' && line[1] == ' ') {
+      char *e = line + 1;
+      cmd.mouse = true;
+      cmd.dx = strtod(e, &e);
+      cmd.dy = strtod(e, &e);
+      cmd.dur = strtol(e, &e, 10);
+      cmd.mask = (uint32_t)strtoul(e, &e, 16);
     } else if (line[0] == 'w') {
       cmd.dur = strtol(line + 1 + in_flips, NULL, 10);
     } else if (line[0] == 'p') {
@@ -790,6 +911,15 @@ static void ps4_pad_control_file(uint32_t *buttons, uint8_t *lx, uint8_t *ly, ui
   }
   const uint64_t now = get_time_micros();
   const uint64_t flips = __atomic_load_n(&g_ps4_videoout_flip_count, __ATOMIC_RELAXED);
+  static double mouse_done; // part of the running mouse movement made so far
+  if (active && cur.mouse) {
+    const double total = (double)(cur.dur > 0 ? cur.dur : 1) * 1000;
+    const double part = now >= cur_end ? 1 : 1 - (double)(cur_end - now) / total;
+    if (part > mouse_done) {
+      ps4_mouse_look_motion(cur.dx * (part - mouse_done), cur.dy * (part - mouse_done), now);
+      mouse_done = part;
+    }
+  }
   if (active && (cur.in_flips ? flips : now) >= cur_end) active = 0;
   // Actions take no time: run every action that is due, up to the next hold or wait.
   while (!active && q_head != q_tail) {
@@ -802,6 +932,9 @@ static void ps4_pad_control_file(uint32_t *buttons, uint8_t *lx, uint8_t *ly, ui
     const uint64_t duration = (uint64_t)(cur.dur > 0 ? cur.dur : 0);
     cur_end = cur.in_flips ? flips + duration : now + duration * 1000;
     active = 1;
+    mouse_done = 0;
+    static bool mouse_on;
+    if (cur.mouse && !mouse_on) ps4_mouse_look_set_captured(mouse_on = true);
   }
   if (!active) return;
   *buttons |= cur.mask;
@@ -831,6 +964,7 @@ int32_t scePadReadState(int32_t handle, OrbisPadData *data) {
     return 0;
   }
 
+  see_key_taps();
   uint32_t buttons = g_key_buttons;
   // Debug clock for AUTOPRESS/SCRIPT: wall time since the first pad read, or with
   // PS4_PAD_CLOCK=frames, submitted video flips converted to ms at 30 fps (so scripts
@@ -1036,6 +1170,15 @@ int32_t scePadReadState(int32_t handle, OrbisPadData *data) {
     last_source = motion.device;
     next_motion_log_us = real_us + 10000000;
   }
+
+  limit_left_stick(&lx, &ly);
+  Ps4LookPad mouse = {.buttons = buttons, .lx = lx, .ly = ly, .rx = rx, .ry = ry, .l2 = l2, .r2 = r2};
+  ps4_mouse_look_pad(&mouse, get_time_micros());
+  buttons = mouse.buttons;
+  rx = mouse.rx;
+  ry = mouse.ry;
+  l2 = mouse.l2;
+  r2 = mouse.r2;
 
   // The L2/R2 bits of a pad come from its analog triggers: a scripted or auto press of the bit
   // is a fully pulled trigger.

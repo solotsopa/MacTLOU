@@ -28,6 +28,9 @@ typedef enum {
     ST_METAL4,
     ST_BUTTON_ICONS,
     ST_ASPECT,
+    ST_MOUSE_PAD,
+    ST_MOUSE_SPEED,
+    ST_MENU_FULL_SCREEN,
     ST_COUNT
 } Ps4SettingsText;
 

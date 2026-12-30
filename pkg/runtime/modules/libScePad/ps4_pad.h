@@ -149,6 +149,8 @@ void ps4_pad_handle_key(unsigned short keyCode, int isDown);
 void ps4_pad_handle_flags(unsigned short keyCode, uintptr_t modifierFlags);
 // Releases every held key, for when the game window loses the keyboard focus.
 void ps4_pad_release_keys(void);
+// The keyboard layout for mouse controls instead of the laptop one; a change releases every key.
+void ps4_pad_set_pc_layout(bool on);
 
 // Guest ABI shims
 void shim_scePadInit(GuestContext *ctx);

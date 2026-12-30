@@ -12,7 +12,8 @@ static const char *const kEn[ST_COUNT] = {
     "Restart required",
     "The language, PS4 Pro mode, button icons or screen shape change after a restart. Unsaved progress will be lost.",
     "Restart Now", "Later", "The settings could not be saved.", "The game could not be restarted.",
-    "Settings…", "Quit %@", "Close Window", "Graphics Backend", "Metal3", "Metal4", "Button icons:", "Screen shape:"
+    "Settings…", "Quit %@", "Close Window", "Graphics Backend", "Metal3", "Metal4", "Button icons:", "Screen shape:", "Mouse controls (⌃⌘ frees the pointer)", "Mouse speed:",
+    "Full Screen"
 };
 
 static const char *const kJa[ST_COUNT] = {
@@ -314,7 +315,7 @@ static const char *const kEl[ST_COUNT] = {
     "Επανεκκίνηση τώρα", "Αργότερα", "Δεν ήταν δυνατή η αποθήκευση των ρυθμίσεων.",
     "Δεν ήταν δυνατή η επανεκκίνηση του παιχνιδιού.",
     "Ρυθμίσεις…", "Τερματισμός %@", "Κλείσιμο παραθύρου",
-    "Γραφικό backend Metal", "Metal3", "Metal4", "Εικονίδια κουμπιών:", "Αναλογίες εικόνας:"
+    "Γραφικό backend Metal", "Metal3", "Metal4", "Εικονίδια κουμπιών:", "Αναλογίες εικόνας:", "Χειρισμός με ποντίκι (πειραματικό)", "Ταχύτητα ποντικιού:"
 };
 
 static const char *const kRo[ST_COUNT] = {
@@ -377,5 +378,6 @@ static const char *const *const kTexts[PS4_LANG_COUNT] = {
 };
 
 const char *ps4_settings_text(int lang, Ps4SettingsText id) {
-    return (lang >= 0 && lang < PS4_LANG_COUNT ? kTexts[lang] : kEn)[id];
+    const char *s = (lang >= 0 && lang < PS4_LANG_COUNT ? kTexts[lang] : kEn)[id];
+    return s ? s : kEn[id];
 }

@@ -84,6 +84,8 @@ type AsmEmitter struct {
 	Funcs   []disasm.ReachableFunc
 	HLE     *HLEReport
 	bb60fps bool
+	hooks   map[uint64]string    // gameHooksFor the executable
+	scales  map[uint64]gameScale // likewise
 	// unresolved describes every import slot (PLT stub and GOT slot address) that no host
 	// shim and no loaded module satisfies. Each one is bound to shim_unresolved_stub.
 	unresolved map[uint64]unresolvedImport
@@ -195,6 +197,7 @@ func NewAsmEmitter(loaded *elfloader.LoadedELF, d *disasm.Disassembler, l *lifte
 		shimMap[addr] = unresolvedStubShim
 	}
 
+	hooks, scales := gameHooksFor(loaded)
 	return &AsmEmitter{
 		elf:        loaded,
 		disasm:     d,
@@ -202,6 +205,8 @@ func NewAsmEmitter(loaded *elfloader.LoadedELF, d *disasm.Disassembler, l *lifte
 		shimMap:    shimMap,
 		unresolved: unresolved,
 		bb60fps:    isBloodborne109(loaded),
+		hooks:      hooks,
+		scales:     scales,
 
 		UnresolvedFuncImports: unresFuncs,
 		UnresolvedDataImports: unresData,
@@ -467,6 +472,9 @@ func (e *AsmEmitter) emitSingleAsmChunk(d *disasm.Disassembler, path string, chu
 		w.WriteString(":\n")
 		w.WriteString(lifter.FunctionPrologue)
 		w.WriteByte('\n')
+		if hook, ok := e.hooks[addr]; ok {
+			writeGameHook(w, hook, addr)
+		}
 
 		for bi, blockAddr := range fn.BlockOrder {
 			block := fn.Blocks[blockAddr]
@@ -496,6 +504,9 @@ func (e *AsmEmitter) emitSingleAsmChunk(d *disasm.Disassembler, path string, chu
 						lastInst = inst
 						continue
 					}
+				}
+				if scale, ok := e.scales[inst.Address]; ok {
+					writeGameScale(w, scale)
 				}
 				lastInst = inst
 				nextPC := inst.Address + uint64(inst.Inst.Len)

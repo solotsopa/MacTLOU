@@ -5,8 +5,8 @@
 //   - MetalFX upscaling of the presented frame,
 //   - the FPS counter,
 //   - controller vibration (scePadSetVibration; off by default),
-//   - the button icons the game draws, PlayStation or Xbox. Only offered when the application root has
-//     button-icons/xbox with changed copies of game files; they replace the originals (ps4_vfs_set_overlay),
+//   - the button icons the game draws: PlayStation, Xbox or PC (keyboard and mouse). The last two are only
+//     offered when the application root has button-icons/xbox or button-icons/pc with changed copies of game files; they replace the originals (ps4_vfs_set_overlay),
 //   - the picture's shape, 16:9 or 16:10. Only offered for games ps4_aspect.h knows.
 // Values come from ~/Library/Application Support/PS4Recomp/settings/<title id>.cfg; a Cocoa dialog
 // asks for them on the first launch and whenever Option is held at startup, and Cmd+, opens it as
@@ -14,7 +14,7 @@
 // many times and keeps what it derives from them, so those two change with a restart, as do
 // the button icons, which it loads once, and the picture's shape; the others change at once. Environment variables override the stored values: PS4_LANG, PS4_PRO=0|1 (or
 // PS4_NEO_MODE), PS4_UPSCALE=off|metalfx, MTL_HUD_ENABLED=0|1, PS4_VIBRATION=0|1,
-// PS4_BUTTON_ICONS=playstation|xbox, PS4_ASPECT=16:9|16:10; PS4_NO_DIALOGS=1 never shows the dialog.
+// PS4_BUTTON_ICONS=playstation|xbox|pc, PS4_ASPECT=16:9|16:10; PS4_NO_DIALOGS=1 never shows the dialog.
 //
 // The dialog is in the macOS user language; it offers the languages the game's data has.
 //
@@ -34,6 +34,7 @@
 #include "ps4_game_key.h"
 #include "ps4_language.h"
 #include "ps4_settings_file.h"
+#include "ps4_mouse_look.h"
 #include "ps4_settings_text.h"
 #include "ps4_vfs.h"
 #include "recomp_runtime.h"
@@ -91,11 +92,11 @@ static NSString *text(Ps4SettingsText id) { return @(ps4_settings_text(ps4_host_
 
 // The stored choice, and the values in use: environment variables override the choice, and a
 // changed language or Pro mode is in use after a restart.
-static Ps4SettingsFile g_stored = {.lang = -1, .pro = 1, .upscale = 0, .hud = 1, .vibration = 0, .icons = 0, .aspect = 0, .metal = 3};
+static Ps4SettingsFile g_stored = {.lang = -1, .pro = 1, .upscale = 0, .hud = 1, .vibration = 0, .icons = 0, .aspect = 0, .mouse_pad = 1, .mouse_speed = 100, .metal = 3};
 static int g_lang, g_pro, g_metal, g_icons, g_aspect;
 static atomic_bool g_upscale, g_hud, g_vibration;
 static bool g_settings_ready;
-static struct { bool lang, pro, upscale, hud, vibration, metal, icons, aspect; } g_locked; // set by the environment
+static struct { bool lang, pro, upscale, hud, vibration, metal, icons, aspect, mouse_pad; } g_locked; // set by the environment
 
 static bool env_set(const char *name) {
     const char *e = getenv(name);
@@ -114,10 +115,15 @@ static void settings_dir(char *out, size_t n) {
     snprintf(out, n, "%s/Library/Application Support/PS4Recomp/settings", home ? home : ".");
 }
 
-// The folder with the game files of the Xbox button icons; false when this game has none.
-static bool xbox_icons_dir(char *out, size_t n) {
+// Button icon sets by their stored value; 0 is the game's own.
+static const struct { const char *name, *title; } kIconSets[] = {{"playstation", "PlayStation"}, {"xbox", "Xbox"}, {"pc", "PC"}};
+enum { NICONSETS = sizeof(kIconSets) / sizeof(kIconSets[0]) };
+
+// The folder with the game files of an icon set; false when this game has none.
+static bool icons_dir(int set, char *out, size_t n) {
     struct stat st;
-    snprintf(out, n, "%s/button-icons/xbox", ps4_vfs_get_app_root());
+    if (set <= 0 || set >= NICONSETS) return false;
+    snprintf(out, n, "%s/button-icons/%s", ps4_vfs_get_app_root(), kIconSets[set].name);
     return stat(out, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
@@ -149,7 +155,8 @@ static NSAlert *notice(Ps4SettingsText id) {
 @property(nonatomic) NSPopUpButton *metal; 
 @property(nonatomic) NSPopUpButton *icons; // nil when the game has no other icons
 @property(nonatomic) NSPopUpButton *aspect; // nil when the game only draws 16:9
-@property(nonatomic) NSButton *pro, *upscale, *hud, *vibration, *remember;
+@property(nonatomic) NSButton *pro, *upscale, *hud, *vibration, *mouse_pad, *remember;
+@property(nonatomic) NSSlider *mouse_speed;
 @end
 
 @implementation PS4SettingsForm
@@ -195,18 +202,27 @@ static PS4SettingsForm *make_form(const Ps4SettingsFile *s, bool in_game) {
     f.upscale = checkbox(ST_UPSCALE, s->upscale, g_locked.upscale);
     f.hud = checkbox(ST_HUD, s->hud, g_locked.hud);
     f.vibration = checkbox(ST_VIBRATION, s->vibration, g_locked.vibration);
+    f.mouse_pad = checkbox(ST_MOUSE_PAD, s->mouse_pad, g_locked.mouse_pad);
+    f.mouse_speed = [NSSlider sliderWithValue:s->mouse_speed minValue:PS4_MOUSE_SPEED_MIN maxValue:PS4_MOUSE_SPEED_MAX
+                                       target:nil action:nil];
+    f.mouse_speed.accessibilityLabel = text(ST_MOUSE_SPEED);
+    [f.mouse_speed.widthAnchor constraintGreaterThanOrEqualToConstant:200].active = YES;
     f.remember = checkbox(ST_REMEMBER, true, false);
     NSMutableArray<NSView *> *views = [@[
-        [NSTextField labelWithString:text(ST_LANGUAGE)], f.lang, [NSTextField labelWithString:text(ST_GFX_BACKEND)], f.metal, f.pro, f.upscale, f.hud, f.vibration, f.remember
+        [NSTextField labelWithString:text(ST_LANGUAGE)], f.lang, [NSTextField labelWithString:text(ST_GFX_BACKEND)], f.metal, f.pro, f.upscale, f.hud, f.vibration, f.mouse_pad,
+        [NSTextField labelWithString:text(ST_MOUSE_SPEED)], f.mouse_speed, f.remember
     ] mutableCopy];
-    char icons_dir[1100];
-    if (xbox_icons_dir(icons_dir, sizeof(icons_dir))) {
+    char dir[1100];
+    bool other_icons = false;
+    for (int i = 1; i < NICONSETS; i++) other_icons |= icons_dir(i, dir, sizeof(dir));
+    if (other_icons) {
         f.icons = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
-        [f.icons addItemWithTitle:@"PlayStation"];
-        f.icons.lastItem.tag = 0;
-        [f.icons addItemWithTitle:@"Xbox"];
-        f.icons.lastItem.tag = 1;
-        [f.icons selectItemWithTag:s->icons];
+        for (int i = 0; i < NICONSETS; i++) {
+            if (i && !icons_dir(i, dir, sizeof(dir))) continue;
+            [f.icons addItemWithTitle:@(kIconSets[i].title)];
+            f.icons.lastItem.tag = i;
+        }
+        if (![f.icons selectItemWithTag:s->icons]) [f.icons selectItemWithTag:0];
         f.icons.enabled = !g_locked.icons;
         f.icons.accessibilityLabel = text(ST_BUTTON_ICONS);
         const NSUInteger at = [views indexOfObject:f.pro];
@@ -257,6 +273,8 @@ static void read_form(PS4SettingsForm *f, Ps4SettingsFile *s) {
     if (!g_locked.upscale) s->upscale = f.upscale.state == NSControlStateValueOn;
     if (!g_locked.hud) s->hud = f.hud.state == NSControlStateValueOn;
     if (!g_locked.vibration) s->vibration = f.vibration.state == NSControlStateValueOn;
+    if (!g_locked.mouse_pad) s->mouse_pad = f.mouse_pad.state == NSControlStateValueOn;
+    s->mouse_speed = (int)lround(f.mouse_speed.doubleValue);
 }
 
 // What the form shows: the stored choice, and the value in use for an option the environment sets.
@@ -270,6 +288,7 @@ static Ps4SettingsFile shown_settings(const Ps4SettingsFile *stored) {
     if (g_locked.upscale) s.upscale = atomic_load(&g_upscale);
     if (g_locked.hud) s.hud = atomic_load(&g_hud);
     if (g_locked.vibration) s.vibration = atomic_load(&g_vibration);
+    if (g_locked.mouse_pad) s.mouse_pad = ps4_mouse_look_enabled();
     return s;
 }
 
@@ -308,11 +327,15 @@ void ps4_host_settings_init(void) {
     g_locked.upscale = env_set("PS4_UPSCALE");
     g_locked.hud = env_set("MTL_HUD_ENABLED");
     g_locked.vibration = env_set("PS4_VIBRATION");
+    g_locked.mouse_pad = ps4_mouse_look_locked();
     g_locked.icons = env_set("PS4_BUTTON_ICONS");
     g_locked.aspect = env_set("PS4_ASPECT");
     g_aspect = g_locked.aspect && strcmp(getenv("PS4_ASPECT"), "16:10") == 0;
     g_lang = env_lang;
-    g_icons = g_locked.icons && strcasecmp(getenv("PS4_BUTTON_ICONS"), "xbox") == 0;
+    g_icons = 0;
+    for (int i = 1; g_locked.icons && i < NICONSETS; i++) {
+        if (strcasecmp(getenv("PS4_BUTTON_ICONS"), kIconSets[i].name) == 0) g_icons = i;
+    }
     g_pro = env_set("PS4_NEO_MODE") ? getenv("PS4_NEO_MODE")[0] == '1'
                                     : g_locked.pro && strcmp(getenv("PS4_PRO"), "0") != 0;
     g_metal = g_locked.metal && env_set("PS4_GNM_METAL") ? (atoi(getenv("PS4_GNM_METAL")) == 4 ? 4 : 3) : 3;
@@ -337,16 +360,18 @@ void ps4_host_settings_init(void) {
     if (!g_locked.icons) g_icons = s.icons;
     if (!g_locked.aspect) g_aspect = s.aspect;
     ps4_aspect_choose(g_aspect);
-    char icons_dir[1100];
-    const bool xbox_icons = xbox_icons_dir(icons_dir, sizeof(icons_dir)) && g_icons;
-    ps4_vfs_set_overlay(xbox_icons ? icons_dir : NULL);
+    char overlay[1100];
+    const bool other_icons = icons_dir(g_icons, overlay, sizeof(overlay));
+    ps4_vfs_set_overlay(other_icons ? overlay : NULL);
     if (!g_locked.upscale) atomic_store(&g_upscale, s.upscale != 0);
     if (!g_locked.hud) atomic_store(&g_hud, s.hud != 0);
     if (!g_locked.vibration) atomic_store(&g_vibration, s.vibration != 0);
+    if (!g_locked.mouse_pad) ps4_mouse_look_set_enabled(s.mouse_pad != 0);
+    ps4_mouse_look_set_speed(s.mouse_speed);
     g_settings_ready = true;
     fprintf(stderr, "[ps4-settings] language %d, PS4 Pro mode %s, MetalFX upscaling %s, FPS HUD %s, vibration %s, button icons %s, picture %s\n",
             g_lang, g_pro ? "on" : "off", atomic_load(&g_upscale) ? "on" : "off", atomic_load(&g_hud) ? "on" : "off",
-            atomic_load(&g_vibration) ? "on" : "off", xbox_icons ? "xbox" : "playstation", ps4_aspect_is_16_10() ? "16:10" : "16:9");
+            atomic_load(&g_vibration) ? "on" : "off", kIconSets[other_icons ? g_icons : 0].name, ps4_aspect_is_16_10() ? "16:10" : "16:9");
 }
 
 bool ps4_host_settings_available(void) { return getenv("PS4_NO_DIALOGS") == NULL; }
@@ -395,6 +420,8 @@ void ps4_host_settings_show(void *ns_window, void (*closed)(void)) {
         if (!g_locked.upscale) atomic_store(&g_upscale, s.upscale != 0);
         if (!g_locked.hud) atomic_store(&g_hud, s.hud != 0);
         if (!g_locked.vibration) atomic_store(&g_vibration, s.vibration != 0);
+        if (!g_locked.mouse_pad) ps4_mouse_look_set_enabled(s.mouse_pad != 0);
+        ps4_mouse_look_set_speed(s.mouse_speed);
         if (f.remember.state != NSControlStateValueOn) {
             // Only for this run: the language and Pro mode cannot change in it.
             s.lang = g_stored.lang;

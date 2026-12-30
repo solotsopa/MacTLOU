@@ -3,11 +3,13 @@
 // The keyboard to pad layout of ps4_pad.m (README "Keyboard to DualShock 4 Mapping"), driven
 // through the same entry points the window event pump calls.
 
+#include "ps4_mouse_look.h"
 #include "ps4_pad.h"
 #include <IOKit/hidsystem/IOLLEvent.h>
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
 
 volatile uint64_t g_ps4_videoout_flip_count;
 int ps4_host_setting_vibration(void) { return 1; }
@@ -20,9 +22,9 @@ void ps4_metal_screen_request_terminate(void) { abort(); }
 
 // macOS virtual key codes (HIToolbox kVK_*).
 enum {
-    K_A = 0, K_S = 1, K_D = 2, K_F = 3, K_H = 4, K_G = 5, K_Z = 6, K_Q = 12, K_W = 13, K_E = 14,
-    K_T = 17, K_1 = 18, K_2 = 19, K_3 = 20, K_4 = 21, K_TAB = 48, K_SPACE = 49, K_GRAVE = 50,
-    K_ESCAPE = 53, K_LSHIFT = 56, K_LOPTION = 58, K_RSHIFT = 60, K_ROPTION = 61,
+    K_A = 0, K_S = 1, K_D = 2, K_F = 3, K_H = 4, K_G = 5, K_Z = 6, K_C = 8, K_V = 9, K_Q = 12, K_W = 13, K_E = 14,
+    K_R = 15, K_T = 17, K_1 = 18, K_2 = 19, K_3 = 20, K_4 = 21, K_TAB = 48, K_SPACE = 49, K_GRAVE = 50,
+    K_RETURN = 36, K_BACKSPACE = 51, K_ESCAPE = 53, K_LSHIFT = 56, K_LOPTION = 58, K_LCONTROL = 59, K_RSHIFT = 60, K_ROPTION = 61,
     K_LEFT = 123, K_RIGHT = 124, K_DOWN = 125, K_UP = 126,
 };
 
@@ -160,6 +162,79 @@ int main(void) {
     assert(d.buttons == (ORBIS_PAD_BUTTON_CROSS | ORBIS_PAD_BUTTON_L2));
     assert(d.leftStick.y == 0 && d.rightStick.x == 255);
     ps4_pad_release_keys();
+    AssertNeutral();
+
+    // A tap between two reads is seen for a while, then ends.
+    Press(K_1);
+    Release(K_1);
+    const uint32_t tap = Read().buttons;
+    assert(tap != 0 && Read().buttons == tap);
+    usleep(60000);
+    AssertNeutral();
+
+    // Mouse buttons merge with the keyboard.
+    ps4_mouse_look_set_captured(true);
+    ps4_mouse_look_button(PS4_LOOK_LEFT, true);
+    d = Read();
+    assert(d.buttons == ORBIS_PAD_BUTTON_R2 && d.analogButtons.r2 == 255);
+    Press(K_RSHIFT);
+    ps4_mouse_look_button(PS4_LOOK_LEFT, false);
+    usleep(60000);
+    assert(Read().analogButtons.r2 == 255); // keyboard still held
+    Release(K_RSHIFT);
+    assert(Read().analogButtons.r2 == 0);
+    ps4_mouse_look_set_captured(false);
+    AssertNeutral();
+
+    // The PC layout of the mouse controls.
+    Press(K_G);
+    ps4_pad_set_pc_layout(true); // lets go of keys held in the other layout
+    AssertNeutral();
+    AssertButton(K_SPACE, ORBIS_PAD_BUTTON_CROSS);
+    AssertButton(K_C, ORBIS_PAD_BUTTON_CIRCLE);
+    AssertButton(K_F, ORBIS_PAD_BUTTON_SQUARE);
+    AssertButton(K_E, ORBIS_PAD_BUTTON_TRIANGLE);
+    AssertButton(K_TAB, ORBIS_PAD_BUTTON_R1);
+    AssertButton(K_V, ORBIS_PAD_BUTTON_L3);
+    AssertButton(K_T, ORBIS_PAD_BUTTON_R3);
+    AssertButton(K_1, ORBIS_PAD_BUTTON_LEFT);
+    AssertButton(K_2, ORBIS_PAD_BUTTON_RIGHT);
+    AssertButton(K_3, ORBIS_PAD_BUTTON_UP);
+    AssertButton(K_4, ORBIS_PAD_BUTTON_DOWN);
+    AssertButton(K_ESCAPE, ORBIS_PAD_BUTTON_OPTIONS);
+    AssertButton(K_G, 0);
+    Press(K_Q);
+    d = Read();
+    assert(d.buttons == ORBIS_PAD_BUTTON_TOUCH_PAD && d.touch.fingers == 1);
+    Release(K_Q);
+    ps4_pad_handle_flags(K_LSHIFT, NX_SHIFTMASK | NX_DEVICELSHIFTKEYMASK);
+    d = Read();
+    assert(d.buttons == ORBIS_PAD_BUTTON_L1 && d.analogButtons.l2 == 0);
+    ps4_pad_handle_flags(K_LSHIFT, 0);
+    Press(K_W);
+    ps4_pad_handle_flags(K_LCONTROL, NX_CONTROLMASK | NX_DEVICELCTLKEYMASK); // walk
+    d = Read();
+    assert(d.leftStick.x == 128 && d.leftStick.y < 16); // slides down
+    for (int i = 0; i < 20; i++) {
+        usleep(20000);
+        d = Read();
+    }
+    assert(d.leftStick.x == 128 && d.leftStick.y == 32);
+    ps4_pad_handle_flags(K_LCONTROL, 0);
+    assert(Read().leftStick.y == 0);
+    Press(K_UP); // the arrows move too: one of two held keys may go
+    Release(K_W);
+    assert(Read().leftStick.y == 0);
+    Release(K_UP);
+    AssertNeutral();
+    AssertButton(K_RETURN, ORBIS_PAD_BUTTON_CROSS);
+    AssertButton(K_BACKSPACE, ORBIS_PAD_BUTTON_OPTIONS);
+    AssertButton(K_R, ORBIS_PAD_BUTTON_R2);
+    ps4_pad_handle_flags(K_LOPTION, NX_ALTERNATEMASK | NX_DEVICELALTKEYMASK);
+    assert(Read().analogButtons.l2 == 255);
+    ps4_pad_handle_flags(K_LOPTION, 0);
+    AssertNeutral();
+    ps4_pad_set_pc_layout(false);
     AssertNeutral();
 
     puts("pad keyboard layout ok");

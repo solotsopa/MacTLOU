@@ -11,11 +11,11 @@
 Mouse, keyboard or controller. No emulator, no virtual machine.
 
 ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-M1%20and%20later-1f2328?style=flat-square&logo=apple&logoColor=white)
-![Game version](https://img.shields.io/badge/game%20version-1.11-3f7a38?style=flat-square)
+![Game](https://img.shields.io/badge/CUSA00556-version%201.11-3f7a38?style=flat-square)
 ![Graphics](https://img.shields.io/badge/graphics-Metal-6e7781?style=flat-square)
 [![License](https://img.shields.io/badge/license-GPL--2.0-6e7781?style=flat-square)](LICENSE)
 
-[Build](#build) · [Controls](#controls) · [Settings](#settings) · [Credits](#credits)
+[Build](#build) · [Controls](#controls) · [Settings](#settings) · [Tested](#tested) · [Credits](#credits)
 
 <br>
 
@@ -26,7 +26,8 @@ Mouse, keyboard or controller. No emulator, no virtual machine.
 <br>
 
 > [!IMPORTANT]
-> **No game files are included.** You need your own decrypted copy of the game, updated to 1.11.
+> **No game files are included.** You need your own decrypted copy of the game.<br>
+> MacTLOU is made for and tested with **CUSA00556** (the European release), updated to **1.11**.
 
 ## Features
 
@@ -111,9 +112,17 @@ With mouse controls off, the keyboard has [PS4Recomp's layout](https://github.co
 
 </details>
 
-## Status
+## Tested
 
-Tested in the early chapters of the story on an M2 MacBook Air with `CUSA00556`. The later chapters, Left Behind and Factions are untested, and so are climbing and pushing objects with the mouse.
+**MacTLOU:** `CUSA00556` 1.11 on an M2 MacBook Air, in the early chapters of the story. The later chapters, Left Behind and Factions are untested, and so are climbing and pushing objects with the mouse. Other CUSA numbers may work, but nobody has tried them with MacTLOU yet.
+
+**Reported by others,** with their own projects:
+
+| Game | Runs on | What they report | Source |
+| :-- | :-- | :-- | :-- |
+| `CUSA00557` | M1 Pro Mac | Playable, with speeds measured in chapter 1 and long runs without a crash | [PS4Recomp, pull request 5](https://github.com/wie-project/PS4Recomp/pull/5) |
+| `CUSA00552` 1.00 | M4 MacBook Air | Aiming fix, and basic mouse controls in the game | [Liawyer](https://github.com/Liawyer/TLOU-Remastered-Mac#tested-configuration) |
+| `CUSA00552` 1.11 | Windows PC | One player finished the game, with one crash on the way | [ravencaio](https://github.com/ravencaio/tlou-remastered-pc#-status) |
 
 ## Credits
 

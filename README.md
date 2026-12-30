@@ -15,7 +15,9 @@ Mouse, keyboard or controller. No emulator, no virtual machine.
 ![Graphics](https://img.shields.io/badge/graphics-Metal-6e7781?style=flat-square)
 [![License](https://img.shields.io/badge/license-GPL--2.0-6e7781?style=flat-square)](LICENSE)
 
-[Build](#build) · [Controls](#controls) · [Settings](#settings) · [Tested](#tested) · [Credits](#credits)
+**[Download MacTLOU Builder](https://github.com/solotsopa/MacTLOU/releases/latest)**
+
+[Get started](#get-started) · [Controls](#controls) · [Settings](#settings) · [Tested](#tested) · [Credits](#credits)
 
 <br>
 
@@ -36,29 +38,74 @@ Mouse, keyboard or controller. No emulator, no virtual machine.
 | **Real mouse aiming** | The mouse turns the game's own camera, without a stick's dead zone or speed limit |
 | **PC keyboard layout** | The keys you expect, and a free pointer in every menu |
 | **Controllers** | PlayStation, Xbox and Nintendo Switch, with optional vibration |
+| **Xbox and PC buttons** | The game's own prompts show PlayStation, Xbox or keyboard buttons, your choice |
+| **Greek, Czech, Russian** | English words no longer turn into the wrong letters when you play in these languages, or in Turkish |
 | **Full screen** | `⌘ Return`, or 16:10 to fill a MacBook's screen |
 | **Cleaner picture** | Right colours while aiming, no outlines around soft shadows |
 | **Fewer stops** | The game no longer quits when a frame takes over 2 seconds |
 
-## Build
+## Get started
 
-You need a Mac with Apple Silicon, [Homebrew](https://brew.sh), and the Xcode Command Line Tools (`xcode-select --install`).
+MacTLOU Builder turns your copy of the game into a normal Mac app, with the game's own icon and name.
+
+**You need** a Mac with Apple Silicon and macOS 13 or later, and about 4 GB of free space (plus the size of the game, if it is on another disk). The builder tells you if one of these is missing:
+
+```bash
+xcode-select --install
+```
+
+```bash
+brew install freetype ffmpeg
+```
+
+The second one needs [Homebrew](https://brew.sh).
+
+### 1. Open the builder
+
+[Download it](https://github.com/solotsopa/MacTLOU/releases/latest), unzip it and open it. It isn't signed with a paid Apple account, so macOS stops it the first time: go to **System Settings → Privacy & Security** and click **Open Anyway**.
+
+### 2. Drop your game folder in
+
+It's the folder with `eboot.bin` and `sce_sys`. If your copy is older than 1.11, the builder asks for the update's folder too.
+
+<img alt="The builder with a game folder chosen: The Last of Us Remastered, CUSA00556, version 1.11" src="images/guide-1.png" width="460">
+
+### 3. Click Build
+
+It takes about 3 minutes on an M2 MacBook Air. Your game folder is only read, never changed.
+
+<img alt="The builder at work, compiling the game" src="images/guide-2.png" width="460">
+
+### 4. Play
+
+<img alt="The finished app with the game's own icon and name" src="images/guide-3.png" width="460">
+
+**This is the result:** a Mac app with the game inside, ready for your Applications folder. Its first start takes a few minutes, because macOS checks the whole app once.
+
+<img alt="The Last of Us Remastered in its own Mac window" src="images/guide-4.png" width="860">
+
+<details>
+<summary><b>Build from source instead</b></summary>
+
+<br>
 
 ```bash
 brew install go cmake ninja freetype ffmpeg
 
 git clone --recursive https://github.com/solotsopa/MacTLOU.git
 cd MacTLOU
-./scripts/build.sh
-
-./bin/ps4-recomp build /path/to/your/game -o out \
-  --patches docs/patches/the-last-of-us-remastered-1.11.xml \
-  --patch "GPU wait limit 20 s"
-
-open out/eboot.app
+./scripts/build-builder.sh
 ```
 
-`/path/to/your/game` is the folder with `eboot.bin`. Add `--standalone` to put the whole game inside the app.
+This makes `dist/MacTLOU Builder.app`. To build a game without the window:
+
+```bash
+"dist/MacTLOU Builder.app/Contents/MacOS/MacTLOU Builder" --cli --game /path/to/game --to /Applications
+```
+
+`--update` adds the folder of the 1.11 update. `--no-buttons` and `--no-font` leave out those extras.
+
+</details>
 
 ## Controls
 
@@ -86,7 +133,7 @@ On a trackpad, aim with `Left Option` and fire with `R`. On an Xbox controller, 
 
 ## Settings
 
-Press `⌘ ,` in the game, or hold `Option` while it starts, for the language, mouse speed, screen shape, upscaling, FPS counter and vibration.
+Press `⌘ ,` in the game, or hold `Option` while it starts, for the language, button pictures, mouse speed, screen shape, upscaling, FPS counter and vibration.
 
 > [!TIP]
 > **On a MacBook Air, lock the game to 30 fps:** Options → Display → Lock at 30 frames per second. On an M2 Air an outdoor scene ran at an uneven 42 to 49 fps, and at a steady 30 with the lock.
@@ -98,7 +145,7 @@ The first time you reach a new place, the game may stutter while it prepares its
 
 <br>
 
-**Button icons.** Put changed copies of the game's files in `button-icons/xbox` or `button-icons/pc` inside the game folder, at the same relative paths, and the settings window offers them. The pictures are made from game files, so none are included here.
+The button pictures and the lettering fix are made on your Mac from your own game files, so none of the game is in this repository or in the builder.
 
 | Variable | Values |
 | :-- | :-- |
@@ -114,7 +161,7 @@ With mouse controls off, the keyboard has [PS4Recomp's layout](https://github.co
 
 ## Tested
 
-**MacTLOU:** `CUSA00556` 1.11 on an M2 MacBook Air, in the early chapters of the story. The later chapters, Left Behind and Factions are untested, and so are climbing and pushing objects with the mouse. Other CUSA numbers may work, but nobody has tried them with MacTLOU yet.
+**MacTLOU:** `CUSA00556` 1.11 on an M2 MacBook Air, in the early chapters of the story. The later chapters, Left Behind and Factions are untested, and so are climbing and pushing objects with the mouse. The lettering fix was checked in the game in Greek; Czech, Russian and Turkish use the same corrected font. Other CUSA numbers may work, but nobody has tried them with MacTLOU yet.
 
 **Reported by others,** with their own projects:
 
@@ -133,4 +180,4 @@ With mouse controls off, the keyboard has [PS4Recomp's layout](https://github.co
 
 ---
 
-<sub>A fan project, not affiliated with or endorsed by Sony Interactive Entertainment or Naughty Dog. The Last of Us, PlayStation and PS4 are trademarks of their owners, and the screenshot shows their game. Code under <a href="LICENSE">GPL-2.0</a>.</sub>
+<sub>A fan project, not affiliated with or endorsed by Sony Interactive Entertainment or Naughty Dog. The Last of Us, PlayStation and PS4 are trademarks of their owners, and the pictures show their game. Code under <a href="LICENSE">GPL-2.0</a>.</sub>

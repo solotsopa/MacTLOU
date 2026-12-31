@@ -85,17 +85,6 @@ int main(void) {
     assert(r.y >= 0 && r.y + r.h + 52 == 949 && r.h <= 949 - 52);
     printf("[+] placement: inside the usable area with the title bar, the picture's aspect, each corner\n");
 
-    // a 16:10 picture in the window
-    r = ps4_window_fit(1470, 919, 1.6);
-    assert(r.x == 0 && r.y == 0 && r.w == 1470 && r.h == 919); // full screen under a notch: filled
-    r = ps4_window_fit(1920, 1080, 1.6);
-    assert(r.w == 1728 && r.h == 1080 && r.x == 96 && r.y == 0); // 16:9 display: bars left and right
-    r = ps4_window_fit(1000, 1000, 1.6);
-    assert(r.w == 1000 && r.h == 625 && r.x == 0 && r.y == 187);
-    r = ps4_window_fit(0, 0, 1.6);
-    assert(r.w == 0 && r.h == 0);
-    printf("[+] 16:10 picture: fills a 16:10 window, bars in others\n");
-
     // PS4_BACKGROUND_WINDOW
     assert(ps4_background_mode(NULL) == PS4_BG_NONE);
     assert(ps4_background_mode("1") == PS4_BG_DESKTOP && ps4_background_mode("") == PS4_BG_DESKTOP);

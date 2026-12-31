@@ -109,18 +109,6 @@ static inline Ps4WindowRect ps4_window_place(const Ps4WindowSpec *s, Ps4WindowRe
     return r;
 }
 
-// The largest rectangle of shape `aspect` (width / height) in a w x h window, centred. A window within 1% of the
-// shape is filled: full screen on a notched MacBook is 16:10 but for a few points.
-static inline Ps4WindowRect ps4_window_fit(double w, double h, double aspect) {
-    Ps4WindowRect r = {0, 0, w, h};
-    if (w <= 0 || h <= 0 || fabs(w / h / aspect - 1.0) <= 0.01) return r;
-    if (w / h > aspect) r.w = round(h * aspect);
-    else r.h = round(w / aspect);
-    r.x = floor((w - r.w) / 2);
-    r.y = floor((h - r.h) / 2);
-    return r;
-}
-
 static inline int ps4_background_mode(const char *env) {
     if (!env) return PS4_BG_NONE;
     return strcmp(env, "visible") == 0 ? PS4_BG_VISIBLE : PS4_BG_DESKTOP;

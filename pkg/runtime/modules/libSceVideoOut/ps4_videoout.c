@@ -1,4 +1,3 @@
-#include "ps4_aspect.h"
 #include "ps4_videoout.h"
 #include "ps4_metal_screen.h"
 #include "ps4_vblank_clock.h"
@@ -176,11 +175,6 @@ int32_t sceVideoOutOpen(int32_t userId, int32_t busType, int32_t index, const vo
     pthread_mutex_unlock(&g_video_table_mutex);
 
     ps4_stall_watchdog_arm();
-
-    GuestContext *ctx = recomp_get_current_ctx();
-    if (ctx && ps4_aspect_is_16_10())
-        fprintf(stderr, "[videoout] 16:10 picture: %s\n",
-                ps4_aspect_apply(ctx->mem_base, ctx->mem_size) ? "set" : "the game's display variables are not as expected");
 
     // Initialize native macOS Metal screen
     ps4_metal_screen_init(1920, 1080, "PS4Recomp - Native Metal Screen");

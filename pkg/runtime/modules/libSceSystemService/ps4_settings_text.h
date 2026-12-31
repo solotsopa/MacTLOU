@@ -5,12 +5,10 @@
 typedef enum {
     ST_TITLE,
     ST_HINT, // how to open the window again
-    ST_LANGUAGE,
     ST_PRO,
     ST_UPSCALE,
     ST_HUD,
     ST_VIBRATION,
-    ST_REMEMBER,
     ST_OK,
     ST_CANCEL,
     ST_RUNNING, // shown while the game runs
@@ -24,13 +22,17 @@ typedef enum {
     ST_MENU_QUIT, // %@ is the application name
     ST_MENU_CLOSE,
     ST_GFX_BACKEND,
-    ST_METAL3,
-    ST_METAL4,
     ST_BUTTON_ICONS,
-    ST_ASPECT,
     ST_MOUSE_PAD,
     ST_MOUSE_SPEED,
     ST_MENU_FULL_SCREEN,
+    ST_PICTURE,  // the two groups of settings
+    ST_CONTROLS,
+    ST_AUTOMATIC, // the button icons follow the controller
+    ST_KEYBOARD_MOUSE, // what they follow without one
+    ST_AFTER_RESTART, // a note at a setting
+    ST_VERSION,
+    ST_MADE_WITH,
     ST_COUNT
 } Ps4SettingsText;
 

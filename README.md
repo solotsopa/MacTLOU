@@ -38,13 +38,13 @@ Mouse, keyboard or controller. No emulator, no virtual machine.
 | **Real mouse aiming** | The mouse turns the game's own camera, without a stick's dead zone or speed limit |
 | **PC keyboard layout** | The keys you expect, and a free pointer in every menu |
 | **Controllers** | PlayStation, Xbox and Nintendo Switch, with optional vibration |
-| **Xbox and PC buttons** | The game's own prompts show PlayStation, Xbox or keyboard buttons, your choice |
+| **Xbox and PC buttons** | The game's own prompts follow the controller you start with: PlayStation, Xbox, or keyboard without one. You can also pick one |
 | **Greek, Czech, Russian** | English words no longer turn into the wrong letters when you play in these languages, or in Turkish |
-| **Full screen** | `⌘ Return`, or 16:10 to fill a MacBook's screen |
+| **Full screen** | `⌘ Return` |
 | **Cleaner picture** | Right colours while aiming, no outlines around soft shadows |
 | **Fewer stops** | The game no longer quits when a frame takes over 2 seconds |
 
-<sub>Mouse aiming, 16:10 and "fewer stops" need version 1.11 of the game. With other versions the mouse works as the right stick.</sub>
+<sub>Mouse aiming and "fewer stops" need version 1.11 of the game. With other versions the mouse works as the right stick.</sub>
 
 ## Get started
 
@@ -135,7 +135,9 @@ On a trackpad, aim with `Left Option` and fire with `R`. On an Xbox controller, 
 
 ## Settings
 
-Press `⌘ ,` in the game, or hold `Option` while it starts, for the language, button pictures, mouse speed, screen shape, upscaling, FPS counter and vibration.
+Press `⌘ ,` in the game, or hold `Option` while it starts, for the button pictures, mouse speed, upscaling, FPS counter and vibration. The game's language is in its own Options menu.
+
+<img alt="The settings window: picture options, button icons, vibration, mouse controls and mouse speed" src="images/settings.png" width="752">
 
 > [!TIP]
 > **On a MacBook Air, lock the game to 30 fps:** Options → Display → Lock at 30 frames per second. On an M2 Air an outdoor scene ran at an uneven 42 to 49 fps, and at a steady 30 with the lock.
@@ -153,8 +155,7 @@ The button pictures and the lettering fix are made on your Mac from your own gam
 | :-- | :-- |
 | `PS4_MOUSE_PAD` | `0` or `1`: mouse controls off or on |
 | `PS4_MOUSE_LOOK` | `0`: the mouse is always a right stick |
-| `PS4_ASPECT` | `16:9` or `16:10` |
-| `PS4_BUTTON_ICONS` | `playstation`, `xbox` or `pc` |
+| `PS4_BUTTON_ICONS` | `auto`, `playstation`, `xbox` or `pc` |
 | `PS4_VIBRATION` | `1`: controller vibration on |
 
 With mouse controls off, the keyboard has [PS4Recomp's layout](https://github.com/wie-project/PS4Recomp#keyboard-to-dualshock-4-mapping).
@@ -165,7 +166,7 @@ With mouse controls off, the keyboard has [PS4Recomp's layout](https://github.co
 
 **MacTLOU:** `CUSA00556` 1.11 on an M2 MacBook Air, in the early chapters of the story. The later chapters, Left Behind and Factions are untested, and so are climbing and pushing objects with the mouse. The lettering fix was checked in the game in Greek; Czech, Russian and Turkish use the same corrected font.
 
-**Untested, but should work:** version 1.00, and other releases such as `CUSA00552` and `CUSA00557`. Version 1.00 of `CUSA00556` ran through the menu and the start of the prologue here, before MacTLOU's own changes. Three things only work with the 1.11 program, which the builder recognizes by itself: the mouse camera (otherwise the mouse is the right stick), 16:10, and the longer limit for slow frames.
+**Untested, but should work:** version 1.00, and other releases such as `CUSA00552` and `CUSA00557`. Version 1.00 of `CUSA00556` ran through the menu and the start of the prologue here, before MacTLOU's own changes. Two things only work with the 1.11 program, which the builder recognizes by itself: the mouse camera (otherwise the mouse is the right stick) and the longer limit for slow frames.
 
 **Reported by others,** with their own projects:
 

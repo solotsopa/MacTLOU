@@ -69,6 +69,9 @@ typedef enum { PS4_PAD_LAYOUT_POSITION = 0, PS4_PAD_LAYOUT_LABEL } ps4_pad_layou
 
 // GCController.productCategory -> kind (NULL = generic).
 ps4_pad_kind ps4_pad_kind_from_category(const char *category);
+// Whether the PlayStation button icons are the ones for this controller: those of Sony, and Nintendo's, whose
+// letters are in other places than on an Xbox controller. Others (NULL included) have Xbox letters.
+bool ps4_pad_shows_playstation(const char *category);
 // PS4_PAD_LAYOUT value ("label" or "position"; anything else, NULL included = position).
 ps4_pad_layout ps4_pad_layout_from_string(const char *s);
 

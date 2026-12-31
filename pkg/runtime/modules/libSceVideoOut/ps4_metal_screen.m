@@ -10,7 +10,6 @@
 #include <strings.h>
 #include <stdlib.h>
 #include <string.h>
-#include "ps4_aspect.h"
 #include "ps4_framegen.h"
 #import "ps4_framegen_metal.h"
 #include "ps4_metal_screen.h"
@@ -90,21 +89,6 @@ void ps4_metal_screen_hide_for_quit(void);
 - (BOOL)canBecomeKeyView { return YES; }
 - (void)keyDown:(NSEvent *)event { (void)event; }
 - (void)keyUp:(NSEvent *)event { (void)event; }
-@end
-
-// The window's content when the picture's shape is not its buffer's (16:10, ps4_aspect.h): black, with the game's
-// view in the middle at that shape. The layer then stretches the buffer over its view.
-#define PICTURE_16_10 1.6
-@interface PS4PictureView : NSView
-@end
-
-@implementation PS4PictureView
-- (void)resizeSubviewsWithOldSize:(NSSize)old {
-    (void)old;
-    const Ps4WindowRect f = ps4_window_fit(self.bounds.size.width, self.bounds.size.height, PICTURE_16_10);
-    const NSRect r = NSMakeRect(f.x, f.y, f.w, f.h);
-    for (NSView *v in self.subviews) v.frame = r;
-}
 @end
 
 static PS4ScreenDelegate *g_screenDelegate = nil;
@@ -315,9 +299,7 @@ static int metal_screen_init_main(int width, int height, const char *title) {
 
         g_commandQueue = [g_device newCommandQueue];
 
-        const bool wide_16_10 = ps4_aspect_is_16_10();
-        const int shape_h = wide_16_10 ? (int)lround(g_width / PICTURE_16_10) : g_height; // the window's shape
-        NSRect frame = NSMakeRect(100, 100, g_width / 1.5, shape_h / 1.5);
+        NSRect frame = NSMakeRect(100, 100, g_width / 1.5, g_height / 1.5);
         NSUInteger styleMask = NSWindowStyleMaskTitled |
                                NSWindowStyleMaskClosable |
                                NSWindowStyleMaskMiniaturizable |
@@ -342,7 +324,7 @@ static int metal_screen_init_main(int width, int height, const char *title) {
                 const Ps4WindowRect vis = {vf.origin.x, vf.origin.y, vf.size.width, vf.size.height};
                 const NSRect probe = NSMakeRect(0, 0, 100, 100);
                 const double title_bar = [NSWindow frameRectForContentRect:probe styleMask:styleMask].size.height - probe.size.height;
-                const Ps4WindowRect r = ps4_window_place(&spec, vis, g_width, shape_h,
+                const Ps4WindowRect r = ps4_window_place(&spec, vis, g_width, g_height,
                                                          ps4_window_percent(getenv("PS4_WINDOW_PERCENT")), title_bar);
                 frame = NSMakeRect(r.x, r.y, r.w, r.h);
                 g_window_want_screen = screens[k];
@@ -373,7 +355,7 @@ static int metal_screen_init_main(int width, int height, const char *title) {
         g_metalLayer.device = g_device;
         g_metalLayer.pixelFormat = MTLPixelFormatBGRA8Unorm;
         g_metalLayer.framebufferOnly = YES;
-        g_metalLayer.contentsGravity = wide_16_10 ? kCAGravityResize : kCAGravityResizeAspect;
+        g_metalLayer.contentsGravity = kCAGravityResizeAspect;
         g_metalLayer.backgroundColor = NSColor.blackColor.CGColor;
         // The frame holds sRGB values; the tag declares that, so macOS colour-matches the layer to
         // the panel (P3 on Mac displays). Untagged, the values go to the panel unmatched. The
@@ -395,16 +377,7 @@ static int metal_screen_init_main(int width, int height, const char *title) {
         g_metalLayer.displaySyncEnabled = YES;
 
         [g_view setLayer:g_metalLayer];
-        if (wide_16_10) {
-            PS4PictureView *content = [[PS4PictureView alloc] initWithFrame:frame];
-            content.wantsLayer = YES;
-            content.layer.backgroundColor = NSColor.blackColor.CGColor;
-            [content addSubview:g_view];
-            [g_window setContentView:content];
-            [content resizeSubviewsWithOldSize:frame.size];
-        } else {
-            [g_window setContentView:g_view];
-        }
+        [g_window setContentView:g_view];
         [g_window makeFirstResponder:g_view];
         const int bg_mode = ps4_background_mode(getenv("PS4_BACKGROUND_WINDOW"));
         if (bg_mode == PS4_BG_DESKTOP) {
@@ -863,9 +836,8 @@ static id<MTLTexture> upscale_encode(id<MTLCommandBuffer> cb, id<MTLTexture> src
     } else {
         upscale_backing_size(&tw, &th);
     }
-    // keep the aspect ratio inside the target; a 16:10 picture's view already has its shape
-    const bool fill = g_up.factor <= 0 && ps4_aspect_is_16_10();
-    NSUInteger ow = tw, oh = fill ? th : (NSUInteger)llround((double)tw * ih / iw);
+    // keep the aspect ratio inside the target
+    NSUInteger ow = tw, oh = (NSUInteger)llround((double)tw * ih / iw);
     if (oh > th) {
         oh = th;
         ow = (NSUInteger)llround((double)th * iw / ih);

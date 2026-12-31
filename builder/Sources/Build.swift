@@ -181,7 +181,7 @@ final class Build: @unchecked Sendable {
             try Data(Program.patchFile(titleID: options.game.titleID, version: Self.version(options.game, options.update)).utf8).write(to: patch)
             arguments += ["--patches", patch.path, "--patch", Program.patchName]
         } else {
-            warn("Three things are made for version 1.11 and left out here: the mouse camera (the mouse works as the right stick), the 16:10 picture, and the longer limit for slow frames.")
+            warn("Two things are made for version 1.11 and left out here: the mouse camera (the mouse works as the right stick) and the longer limit for slow frames.")
         }
         var failure = "", app: URL?
         let status = try start(Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/ps4-recomp"), arguments) { line in

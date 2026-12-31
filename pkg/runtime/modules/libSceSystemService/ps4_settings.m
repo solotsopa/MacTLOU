@@ -1,26 +1,29 @@
 // Settings of the host application, resolved once before the guest starts
 // (ps4_host_settings_init, called from main()):
-//   - system language (sceSystemServiceParamGetInt(ORBIS_SYSTEM_SERVICE_PARAM_ID_LANG)),
 //   - PS4 Pro (Neo) mode reported to the game (sceKernelIsNeoMode; on by default),
+//   - the Metal renderer,
 //   - MetalFX upscaling of the presented frame,
 //   - the FPS counter,
 //   - controller vibration (scePadSetVibration; off by default),
-//   - the button icons the game draws: PlayStation, Xbox or PC (keyboard and mouse). The last two are only
-//     offered when the application root has button-icons/xbox or button-icons/pc with changed copies of game files; they replace the originals (ps4_vfs_set_overlay),
-//   - the picture's shape, 16:9 or 16:10. Only offered for games ps4_aspect.h knows.
-// Values come from ~/Library/Application Support/PS4Recomp/settings/<title id>.cfg; a Cocoa dialog
-// asks for them on the first launch and whenever Option is held at startup, and Cmd+, opens it as
-// a sheet of the game window (ps4_host_settings_show). The game reads the language and Pro mode
-// many times and keeps what it derives from them, so those two change with a restart, as do
-// the button icons, which it loads once, and the picture's shape; the others change at once. Environment variables override the stored values: PS4_LANG, PS4_PRO=0|1 (or
-// PS4_NEO_MODE), PS4_UPSCALE=off|metalfx, MTL_HUD_ENABLED=0|1, PS4_VIBRATION=0|1,
-// PS4_BUTTON_ICONS=playstation|xbox|pc, PS4_ASPECT=16:9|16:10; PS4_NO_DIALOGS=1 never shows the dialog.
+//   - mouse controls and their speed (ps4_mouse_look.h),
+//   - the button icons the game draws: PlayStation, Xbox, PC (keyboard and mouse), or the ones for the controller
+//     that is connected at the start (the default). Xbox and PC are only offered when the application root has
+//     button-icons/xbox or button-icons/pc with changed copies of game files; they replace the originals
+//     (ps4_vfs_set_overlay),
+//   - the system language (sceSystemServiceParamGetInt(ORBIS_SYSTEM_SERVICE_PARAM_ID_LANG)): the first of the
+//     user's macOS languages that the game's data has, or lang= in the settings file. It is not in the window:
+//     games take it as the default for a new profile only. The Last of Us Remastered stores its text, subtitle
+//     and speech language in its profile save, and its Options menu changes them.
+// Values come from ~/Library/Application Support/PS4Recomp/settings/<title id>.cfg; a window
+// (ps4_settings_window.h) asks for them on the first launch and whenever Option is held at startup, and Cmd+,
+// opens it as a sheet of the game window (ps4_host_settings_show). The game reads the Pro mode many times and
+// keeps what it derives from it, so that changes with a restart, as do the renderer and the button icons, which the
+// game loads once; the others change at once. Environment variables override the stored
+// values: PS4_LANG, PS4_PRO=0|1 (or PS4_NEO_MODE), PS4_GNM_METAL=3|4, PS4_UPSCALE=off|metalfx,
+// MTL_HUD_ENABLED=0|1, PS4_VIBRATION=0|1, PS4_MOUSE_PAD=0|1, PS4_BUTTON_ICONS=auto|playstation|xbox|pc;
+// PS4_NO_DIALOGS=1 never shows the window.
 //
-// The dialog is in the macOS user language; it offers the languages the game's data has.
-//
-// The language is the console system language. Games typically use it only as the default
-// for a new profile: e.g. The Last of Us Remastered stores its text/subtitle/speech language
-// in its profile save, so once a save exists, the in-game Options menu changes the language.
+// The window is in the macOS user language.
 
 #import <Cocoa/Cocoa.h>
 #include <stdatomic.h>
@@ -30,12 +33,12 @@
 #include <string.h>
 #include <sys/stat.h>
 
-#include "ps4_aspect.h"
 #include "ps4_game_key.h"
 #include "ps4_language.h"
 #include "ps4_settings_file.h"
 #include "ps4_mouse_look.h"
 #include "ps4_settings_text.h"
+#import "ps4_settings_window.h"
 #include "ps4_vfs.h"
 #include "recomp_runtime.h"
 
@@ -90,13 +93,15 @@ int ps4_host_ui_language(void) {
 
 static NSString *text(Ps4SettingsText id) { return @(ps4_settings_text(ps4_host_ui_language(), id)); }
 
-// The stored choice, and the values in use: environment variables override the choice, and a
-// changed language or Pro mode is in use after a restart.
-static Ps4SettingsFile g_stored = {.lang = -1, .pro = 1, .upscale = 0, .hud = 1, .vibration = 0, .icons = 0, .aspect = 0, .mouse_pad = 1, .mouse_speed = 100, .metal = 3};
-static int g_lang, g_pro, g_metal, g_icons, g_aspect;
+// The stored choice, and the values in use: environment variables override the choice, and
+// some changes are in use after a restart.
+static Ps4SettingsFile g_stored = {.lang = -1, .pro = 1, .upscale = 0, .hud = 1, .vibration = 0, .icons = PS4_ICONS_AUTO, .mouse_pad = 1, .mouse_speed = 100, .metal = 3};
+static int g_lang, g_pro, g_metal;
+static int g_icons;      // the choice at the start, PS4_ICONS_AUTO included
+static int g_icons_used; // the set the game loaded
 static atomic_bool g_upscale, g_hud, g_vibration;
 static bool g_settings_ready;
-static struct { bool lang, pro, upscale, hud, vibration, metal, icons, aspect, mouse_pad; } g_locked; // set by the environment
+static struct { bool lang, pro, upscale, hud, vibration, metal, icons, mouse_pad; } g_locked; // set by the environment
 
 static bool env_set(const char *name) {
     const char *e = getenv(name);
@@ -115,15 +120,14 @@ static void settings_dir(char *out, size_t n) {
     snprintf(out, n, "%s/Library/Application Support/PS4Recomp/settings", home ? home : ".");
 }
 
-// Button icon sets by their stored value; 0 is the game's own.
-static const struct { const char *name, *title; } kIconSets[] = {{"playstation", "PlayStation"}, {"xbox", "Xbox"}, {"pc", "PC"}};
-enum { NICONSETS = sizeof(kIconSets) / sizeof(kIconSets[0]) };
+// Names of the button icon sets by their stored value.
+static const char *const kIconSets[] = {"playstation", "xbox", "pc", "auto"};
 
 // The folder with the game files of an icon set; false when this game has none.
 static bool icons_dir(int set, char *out, size_t n) {
     struct stat st;
-    if (set <= 0 || set >= NICONSETS) return false;
-    snprintf(out, n, "%s/button-icons/%s", ps4_vfs_get_app_root(), kIconSets[set].name);
+    if (set <= PS4_ICONS_PLAYSTATION || set >= PS4_ICONS_AUTO) return false;
+    snprintf(out, n, "%s/button-icons/%s", ps4_vfs_get_app_root(), kIconSets[set]);
     return stat(out, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
@@ -149,142 +153,27 @@ static NSAlert *notice(Ps4SettingsText id) {
     return alert;
 }
 
-@interface PS4SettingsForm : NSObject
-@property(nonatomic) NSAlert *alert;
-@property(nonatomic) NSPopUpButton *lang; // the items' tags are Orbis codes
-@property(nonatomic) NSPopUpButton *metal; 
-@property(nonatomic) NSPopUpButton *icons; // nil when the game has no other icons
-@property(nonatomic) NSPopUpButton *aspect; // nil when the game only draws 16:9
-@property(nonatomic) NSButton *pro, *upscale, *hud, *vibration, *mouse_pad, *remember;
-@property(nonatomic) NSSlider *mouse_speed;
-@end
+// How long the start waits for a controller: macOS reports the connected ones a moment after the launch.
+#define ICONS_WAIT_S 1.0
 
-@implementation PS4SettingsForm
-@end
-
-static NSButton *checkbox(Ps4SettingsText id, bool on, bool locked) {
-    NSButton *b = [NSButton checkboxWithTitle:text(id) target:nil action:nil];
-    b.state = on ? NSControlStateValueOn : NSControlStateValueOff;
-    b.enabled = !locked;
-    return b;
-}
-
-// The settings window showing s; in_game adds what only applies while the game runs.
-static PS4SettingsForm *make_form(const Ps4SettingsFile *s, bool in_game) {
-    PS4SettingsForm *f = [[PS4SettingsForm alloc] init];
-    f.alert = [[NSAlert alloc] init];
-    f.alert.messageText = text(ST_TITLE);
-    f.alert.informativeText = in_game ? text(ST_RUNNING) : text(ST_HINT);
-
-    f.lang = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
-    // A language chosen before stays selectable even when the game's data does not name it.
-    uint32_t set = available_langs();
-    if (s->lang >= 0 && s->lang < PS4_LANG_COUNT) set |= 1u << s->lang;
-    for (int i = 0; i < PS4_LANG_COUNT; i++) {
-        if (!(set >> i & 1)) continue;
-        [f.lang addItemWithTitle:@(ps4_languages[i].title)];
-        f.lang.lastItem.tag = i;
-    }
-    [f.lang selectItemWithTag:s->lang];
-    f.lang.enabled = !g_locked.lang;
-    f.lang.accessibilityLabel = text(ST_LANGUAGE);
-
-    f.pro = checkbox(ST_PRO, s->pro, g_locked.pro);
-    f.metal = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
-    [f.metal addItemWithTitle:text(ST_METAL3)];
-    f.metal.lastItem.tag = 3;
-    [f.metal addItemWithTitle:text(ST_METAL4)];
-    f.metal.lastItem.tag = 4;
-    [f.metal selectItemWithTag:s->metal];
-    f.metal.enabled = !g_locked.metal;
-    f.metal.accessibilityLabel = text(ST_GFX_BACKEND);
-
-    f.upscale = checkbox(ST_UPSCALE, s->upscale, g_locked.upscale);
-    f.hud = checkbox(ST_HUD, s->hud, g_locked.hud);
-    f.vibration = checkbox(ST_VIBRATION, s->vibration, g_locked.vibration);
-    f.mouse_pad = checkbox(ST_MOUSE_PAD, s->mouse_pad, g_locked.mouse_pad);
-    f.mouse_speed = [NSSlider sliderWithValue:s->mouse_speed minValue:PS4_MOUSE_SPEED_MIN maxValue:PS4_MOUSE_SPEED_MAX
-                                       target:nil action:nil];
-    f.mouse_speed.accessibilityLabel = text(ST_MOUSE_SPEED);
-    [f.mouse_speed.widthAnchor constraintGreaterThanOrEqualToConstant:200].active = YES;
-    f.remember = checkbox(ST_REMEMBER, true, false);
-    NSMutableArray<NSView *> *views = [@[
-        [NSTextField labelWithString:text(ST_LANGUAGE)], f.lang, [NSTextField labelWithString:text(ST_GFX_BACKEND)], f.metal, f.pro, f.upscale, f.hud, f.vibration, f.mouse_pad,
-        [NSTextField labelWithString:text(ST_MOUSE_SPEED)], f.mouse_speed, f.remember
-    ] mutableCopy];
+// The icon set for a choice, one that this game has.
+static int icons_for(int choice, double wait_s) {
     char dir[1100];
-    bool other_icons = false;
-    for (int i = 1; i < NICONSETS; i++) other_icons |= icons_dir(i, dir, sizeof(dir));
-    if (other_icons) {
-        f.icons = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
-        for (int i = 0; i < NICONSETS; i++) {
-            if (i && !icons_dir(i, dir, sizeof(dir))) continue;
-            [f.icons addItemWithTitle:@(kIconSets[i].title)];
-            f.icons.lastItem.tag = i;
-        }
-        if (![f.icons selectItemWithTag:s->icons]) [f.icons selectItemWithTag:0];
-        f.icons.enabled = !g_locked.icons;
-        f.icons.accessibilityLabel = text(ST_BUTTON_ICONS);
-        const NSUInteger at = [views indexOfObject:f.pro];
-        [views insertObject:f.icons atIndex:at];
-        [views insertObject:[NSTextField labelWithString:text(ST_BUTTON_ICONS)] atIndex:at];
+    if (choice == PS4_ICONS_AUTO) {
+        if (!icons_dir(PS4_ICONS_XBOX, dir, sizeof(dir)) && !icons_dir(PS4_ICONS_PC, dir, sizeof(dir))) return PS4_ICONS_PLAYSTATION;
+        NSString *name;
+        choice = ps4_settings_connected_icons(wait_s, &name);
+        if (wait_s > 0) fprintf(stderr, "[ps4-settings] controller for the button icons: %s\n", name ? name.UTF8String : "none");
     }
-    if (ps4_aspect_supported()) {
-        f.aspect = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
-        [f.aspect addItemWithTitle:@"16:9"];
-        f.aspect.lastItem.tag = 0;
-        [f.aspect addItemWithTitle:@"16:10"];
-        f.aspect.lastItem.tag = 1;
-        [f.aspect selectItemWithTag:s->aspect];
-        f.aspect.enabled = !g_locked.aspect;
-        f.aspect.accessibilityLabel = text(ST_ASPECT);
-        const NSUInteger at = [views indexOfObject:f.pro];
-        [views insertObject:f.aspect atIndex:at];
-        [views insertObject:[NSTextField labelWithString:text(ST_ASPECT)] atIndex:at];
-    }
-    NSStackView *stack = [NSStackView stackViewWithViews:views];
-    stack.orientation = NSUserInterfaceLayoutOrientationVertical;
-    stack.alignment = NSLayoutAttributeLeading;
-    stack.spacing = 8;
-    if (ps4_host_ui_language() == PS4_LANG_ARABIC) {
-        stack.userInterfaceLayoutDirection = NSUserInterfaceLayoutDirectionRightToLeft;
-        for (NSView *v in stack.arrangedSubviews) {
-            v.userInterfaceLayoutDirection = NSUserInterfaceLayoutDirectionRightToLeft;
-        }
-    }
-    const NSSize size = stack.fittingSize;
-    stack.frame = NSMakeRect(0, 0, MAX(size.width, 300), size.height);
-    f.alert.accessoryView = stack;
-    [f.alert addButtonWithTitle:text(ST_OK)];
-    if (in_game) {
-        NSButton *cancel = [f.alert addButtonWithTitle:text(ST_CANCEL)];
-        cancel.keyEquivalent = @"\033";
-    }
-    return f;
+    return icons_dir(choice, dir, sizeof(dir)) ? choice : PS4_ICONS_PLAYSTATION;
 }
 
-// s with what the user chose in the form. Options set by the environment keep the stored value.
-static void read_form(PS4SettingsForm *f, Ps4SettingsFile *s) {
-    if (!g_locked.lang) s->lang = (int)f.lang.selectedTag;
-    if (!g_locked.pro) s->pro = f.pro.state == NSControlStateValueOn;
-    if (!g_locked.metal) s->metal = (int)f.metal.selectedTag;
-    if (f.icons && !g_locked.icons) s->icons = (int)f.icons.selectedTag;
-    if (f.aspect && !g_locked.aspect) s->aspect = (int)f.aspect.selectedTag;
-    if (!g_locked.upscale) s->upscale = f.upscale.state == NSControlStateValueOn;
-    if (!g_locked.hud) s->hud = f.hud.state == NSControlStateValueOn;
-    if (!g_locked.vibration) s->vibration = f.vibration.state == NSControlStateValueOn;
-    if (!g_locked.mouse_pad) s->mouse_pad = f.mouse_pad.state == NSControlStateValueOn;
-    s->mouse_speed = (int)lround(f.mouse_speed.doubleValue);
-}
-
-// What the form shows: the stored choice, and the value in use for an option the environment sets.
+// What the window shows: the stored choice, and the value in use for an option the environment sets.
 static Ps4SettingsFile shown_settings(const Ps4SettingsFile *stored) {
     Ps4SettingsFile s = *stored;
-    if (g_locked.lang) s.lang = g_lang;
     if (g_locked.pro) s.pro = g_pro;
     if (g_locked.metal) s.metal = g_metal;
     if (g_locked.icons) s.icons = g_icons;
-    if (g_locked.aspect) s.aspect = g_aspect;
     if (g_locked.upscale) s.upscale = atomic_load(&g_upscale);
     if (g_locked.hud) s.hud = atomic_load(&g_hud);
     if (g_locked.vibration) s.vibration = atomic_load(&g_vibration);
@@ -292,24 +181,41 @@ static Ps4SettingsFile shown_settings(const Ps4SettingsFile *stored) {
     return s;
 }
 
-static void show_startup_dialog(Ps4SettingsFile *s) {
+static PS4SettingsWindow *make_window(const Ps4SettingsFile *stored, bool in_game) {
+    Ps4SettingsView v = {.shown = shown_settings(stored), .in_game = in_game,
+                         .icons_in_use = in_game ? g_icons_used : -1};
+    v.locked.pro = g_locked.pro;
+    v.locked.upscale = g_locked.upscale;
+    v.locked.hud = g_locked.hud;
+    v.locked.vibration = g_locked.vibration;
+    v.locked.metal = g_locked.metal;
+    v.locked.icons = g_locked.icons;
+    v.locked.mouse_pad = g_locked.mouse_pad;
+    char dir[1100];
+    for (int i = 0; i < PS4_ICONS_AUTO; i++) v.icon_sets[i] = i == PS4_ICONS_PLAYSTATION || icons_dir(i, dir, sizeof(dir));
+    return [[PS4SettingsWindow alloc] initWithView:&v];
+}
+
+static void show_startup_window(Ps4SettingsFile *s) {
     @autoreleasepool {
         [NSApplication sharedApplication];
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
-        const Ps4SettingsFile shown = shown_settings(s);
-        PS4SettingsForm *f = make_form(&shown, false);
+        PS4SettingsWindow *w = make_window(s, false);
+        w.done = ^(BOOL save) {
+            (void)save;
+            [NSApp stopModal];
+        };
+        [w center];
         [NSApp activateIgnoringOtherApps:YES];
-        [f.alert runModal];
-        read_form(f, s);
-        if (f.remember.state == NSControlStateValueOn && !save_settings(s)) [notice(ST_SAVE_FAILED) runModal];
+        [NSApp runModalForWindow:w];
+        [w orderOut:nil];
+        [w read:s];
+        if (!save_settings(s)) [notice(ST_SAVE_FAILED) runModal];
     }
 }
 
 void ps4_host_settings_init(void) {
     if (g_settings_ready) return;
-    FILE *image = recomp_open_guest_image("guest_image.bin");
-    ps4_aspect_detect(image);
-    if (image) fclose(image);
     char dir[1500], key[256], base[256];
     settings_dir(dir, sizeof(dir));
     game_key(key, sizeof(key));
@@ -333,12 +239,10 @@ void ps4_host_settings_init(void) {
     g_locked.vibration = env_set("PS4_VIBRATION");
     g_locked.mouse_pad = ps4_mouse_look_locked();
     g_locked.icons = env_set("PS4_BUTTON_ICONS");
-    g_locked.aspect = env_set("PS4_ASPECT");
-    g_aspect = g_locked.aspect && strcmp(getenv("PS4_ASPECT"), "16:10") == 0;
     g_lang = env_lang;
-    g_icons = 0;
-    for (int i = 1; g_locked.icons && i < NICONSETS; i++) {
-        if (strcasecmp(getenv("PS4_BUTTON_ICONS"), kIconSets[i].name) == 0) g_icons = i;
+    g_icons = PS4_ICONS_PLAYSTATION;
+    for (int i = 0; g_locked.icons && i <= PS4_ICONS_AUTO; i++) {
+        if (strcasecmp(getenv("PS4_BUTTON_ICONS"), kIconSets[i]) == 0) g_icons = i;
     }
     g_pro = env_set("PS4_NEO_MODE") ? getenv("PS4_NEO_MODE")[0] == '1'
                                     : g_locked.pro && strcmp(getenv("PS4_PRO"), "0") != 0;
@@ -350,10 +254,10 @@ void ps4_host_settings_init(void) {
     const bool option_held = ([NSEvent modifierFlags] & NSEventModifierFlagOption) != 0;
     if ((!stored || option_held) && ps4_host_settings_available() && !getenv("PS4_LANG")) {
         if ([NSThread isMainThread]) {
-            show_startup_dialog(&s);
+            show_startup_window(&s);
         } else {
             __block Ps4SettingsFile bs = s;
-            dispatch_sync(dispatch_get_main_queue(), ^{ show_startup_dialog(&bs); });
+            dispatch_sync(dispatch_get_main_queue(), ^{ show_startup_window(&bs); });
             s = bs;
         }
     }
@@ -362,20 +266,23 @@ void ps4_host_settings_init(void) {
     if (!g_locked.pro) g_pro = s.pro;
     if (!g_locked.metal) g_metal = s.metal;
     if (!g_locked.icons) g_icons = s.icons;
-    if (!g_locked.aspect) g_aspect = s.aspect;
-    ps4_aspect_choose(g_aspect);
+    // GameController reports on the main thread's run loop.
+    if ([NSThread isMainThread]) {
+        g_icons_used = icons_for(g_icons, ICONS_WAIT_S);
+    } else {
+        dispatch_sync(dispatch_get_main_queue(), ^{ g_icons_used = icons_for(g_icons, ICONS_WAIT_S); });
+    }
     char overlay[1100];
-    const bool other_icons = icons_dir(g_icons, overlay, sizeof(overlay));
-    ps4_vfs_set_overlay(other_icons ? overlay : NULL);
+    ps4_vfs_set_overlay(icons_dir(g_icons_used, overlay, sizeof(overlay)) ? overlay : NULL);
     if (!g_locked.upscale) atomic_store(&g_upscale, s.upscale != 0);
     if (!g_locked.hud) atomic_store(&g_hud, s.hud != 0);
     if (!g_locked.vibration) atomic_store(&g_vibration, s.vibration != 0);
     if (!g_locked.mouse_pad) ps4_mouse_look_set_enabled(s.mouse_pad != 0);
     ps4_mouse_look_set_speed(s.mouse_speed);
     g_settings_ready = true;
-    fprintf(stderr, "[ps4-settings] language %d, PS4 Pro mode %s, MetalFX upscaling %s, FPS HUD %s, vibration %s, button icons %s, picture %s\n",
+    fprintf(stderr, "[ps4-settings] language %d, PS4 Pro mode %s, MetalFX upscaling %s, FPS HUD %s, vibration %s, button icons %s (%s)\n",
             g_lang, g_pro ? "on" : "off", atomic_load(&g_upscale) ? "on" : "off", atomic_load(&g_hud) ? "on" : "off",
-            atomic_load(&g_vibration) ? "on" : "off", kIconSets[other_icons ? g_icons : 0].name, ps4_aspect_is_16_10() ? "16:10" : "16:9");
+            atomic_load(&g_vibration) ? "on" : "off", kIconSets[g_icons], kIconSets[g_icons_used]);
 }
 
 bool ps4_host_settings_available(void) { return getenv("PS4_NO_DIALOGS") == NULL; }
@@ -412,46 +319,40 @@ static void ask_restart(NSWindow *window, void (*closed)(void)) {
 void ps4_host_settings_show(void *ns_window, void (*closed)(void)) {
     ps4_host_settings_init();
     NSWindow *window = (__bridge NSWindow *)ns_window;
-    const Ps4SettingsFile shown = shown_settings(&g_stored);
-    PS4SettingsForm *f = make_form(&shown, true);
-    begin_sheet(f.alert, window, ^(NSModalResponse r) {
-        if (r != NSAlertFirstButtonReturn) {
-            closed();
-            return;
-        }
-        Ps4SettingsFile s = g_stored;
-        read_form(f, &s);
-        if (!g_locked.upscale) atomic_store(&g_upscale, s.upscale != 0);
-        if (!g_locked.hud) atomic_store(&g_hud, s.hud != 0);
-        if (!g_locked.vibration) atomic_store(&g_vibration, s.vibration != 0);
-        if (!g_locked.mouse_pad) ps4_mouse_look_set_enabled(s.mouse_pad != 0);
-        ps4_mouse_look_set_speed(s.mouse_speed);
-        if (f.remember.state != NSControlStateValueOn) {
-            // Only for this run: the language and Pro mode cannot change in it.
-            s.lang = g_stored.lang;
-            s.pro = g_stored.pro;
-            s.metal = g_stored.metal;
-            s.icons = g_stored.icons;
-            s.aspect = g_stored.aspect;
-            g_stored = s;
-            closed();
-            return;
-        }
-        if (!save_settings(&s)) {
-            begin_sheet(notice(ST_SAVE_FAILED), window, ^(NSModalResponse r2) {
-                (void)r2;
+    PS4SettingsWindow *w = make_window(&g_stored, true);
+    __weak PS4SettingsWindow *weak = w;
+    w.done = ^(BOOL save) { [window endSheet:weak returnCode:save ? NSModalResponseOK : NSModalResponseCancel]; };
+    [window beginSheet:w
+        completionHandler:^(NSModalResponse r) {
+            [w orderOut:nil];
+            if (r != NSModalResponseOK) {
                 closed();
-            });
-            return;
-        }
-        g_stored = s;
-        if ((!g_locked.lang && s.lang != g_lang) || (!g_locked.pro && s.pro != g_pro) || (!g_locked.metal && s.metal != g_metal) ||
-            (f.icons && !g_locked.icons && s.icons != g_icons) || (f.aspect && !g_locked.aspect && s.aspect != g_aspect)) {
-            ask_restart(window, closed);
-        } else {
-            closed();
-        }
-    });
+                return;
+            }
+            Ps4SettingsFile s = g_stored;
+            [w read:&s];
+            if (!g_locked.upscale) atomic_store(&g_upscale, s.upscale != 0);
+            if (!g_locked.hud) atomic_store(&g_hud, s.hud != 0);
+            if (!g_locked.vibration) atomic_store(&g_vibration, s.vibration != 0);
+            if (!g_locked.mouse_pad) ps4_mouse_look_set_enabled(s.mouse_pad != 0);
+            ps4_mouse_look_set_speed(s.mouse_speed);
+            if (!save_settings(&s)) {
+                begin_sheet(notice(ST_SAVE_FAILED), window, ^(NSModalResponse r2) {
+                    (void)r2;
+                    closed();
+                });
+                return;
+            }
+            // Asks only about what the user changed now, not again about a restart put off before.
+            const Ps4SettingsFile old = g_stored;
+            g_stored = s;
+            if ((!g_locked.pro && s.pro != old.pro && s.pro != g_pro) || (!g_locked.metal && s.metal != old.metal && s.metal != g_metal) ||
+                (!g_locked.icons && s.icons != old.icons && icons_for(s.icons, 0) != g_icons_used)) {
+                ask_restart(window, closed);
+            } else {
+                closed();
+            }
+        }];
 }
 
 int ps4_host_choose_language(void) {

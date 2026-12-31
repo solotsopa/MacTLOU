@@ -36,6 +36,10 @@ static void case_kind(void) {
     CHECK(ps4_pad_kind_from_category("DualSense") == PS4_PAD_KIND_GENERIC, "dualsense");
     CHECK(ps4_pad_kind_from_category("Xbox One") == PS4_PAD_KIND_XBOX, "xbox");
     CHECK(ps4_pad_kind_from_category(NULL) == PS4_PAD_KIND_GENERIC, "null");
+    // The button icons for each.
+    static const char *const playstation[] = {"DualShock 4", "DualSense", "DualSense Edge", "Switch Pro Controller"};
+    for (int i = 0; i < 4; i++) CHECK(ps4_pad_shows_playstation(playstation[i]), "playstation icons");
+    CHECK(!ps4_pad_shows_playstation("Xbox One") && !ps4_pad_shows_playstation("MFi") && !ps4_pad_shows_playstation(NULL), "xbox icons");
     CHECK(ps4_pad_layout_from_string(NULL) == PS4_PAD_LAYOUT_POSITION, "default position");
     CHECK(ps4_pad_layout_from_string("position") == PS4_PAD_LAYOUT_POSITION, "position");
     CHECK(ps4_pad_layout_from_string("label") == PS4_PAD_LAYOUT_LABEL, "label");

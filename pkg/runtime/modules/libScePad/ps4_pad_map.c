@@ -20,6 +20,10 @@ static bool is_nintendo(ps4_pad_kind kind) {
     return kind == PS4_PAD_KIND_NINTENDO || kind == PS4_PAD_KIND_JOYCON_L || kind == PS4_PAD_KIND_JOYCON_R;
 }
 
+bool ps4_pad_shows_playstation(const char *c) {
+    return is_nintendo(ps4_pad_kind_from_category(c)) || (c && (!strncmp(c, "DualShock", 9) || !strncmp(c, "DualSense", 9)));
+}
+
 ps4_pad_layout ps4_pad_layout_from_string(const char *s) {
     return s && !strcmp(s, "label") ? PS4_PAD_LAYOUT_LABEL : PS4_PAD_LAYOUT_POSITION;
 }

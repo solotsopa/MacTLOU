@@ -7,8 +7,8 @@
 
 #define SETTINGS_FILE_MAX (64 * 1024)
 
-static const char *const kOwned[] = {"lang", "pro", "upscale", "hud", "vibration", "icons", "aspect", "metal", "mouse_pad", "mouse_speed"};
-#define NOWNED 10
+static const char *const kOwned[] = {"lang", "pro", "upscale", "hud", "vibration", "icons", "metal", "mouse_pad", "mouse_speed"};
+#define NOWNED 9
 
 static int owned_value(const Ps4SettingsFile *s, int k) {
     switch (k) {
@@ -18,9 +18,8 @@ static int owned_value(const Ps4SettingsFile *s, int k) {
     case 3: return s->hud != 0;
     case 4: return s->vibration != 0;
     case 5: return s->icons;
-    case 6: return s->aspect != 0;
-    case 7: return s->metal;
-    case 8: return s->mouse_pad != 0;
+    case 6: return s->metal;
+    case 7: return s->mouse_pad != 0;
     default: return s->mouse_speed;
     }
 }
@@ -50,8 +49,7 @@ bool ps4_settings_file_read(const char *path, Ps4SettingsFile *s) {
         else if (!strcmp(key, "upscale")) s->upscale = v != 0;
         else if (!strcmp(key, "hud")) s->hud = v != 0;
         else if (!strcmp(key, "vibration")) s->vibration = v != 0;
-        else if (!strcmp(key, "icons")) s->icons = v >= 0 && v <= 2 ? v : 0;
-        else if (!strcmp(key, "aspect")) s->aspect = v != 0;
+        else if (!strcmp(key, "icons")) s->icons = v >= 0 && v <= PS4_ICONS_AUTO ? v : PS4_ICONS_PLAYSTATION;
         else if (!strcmp(key, "mouse_pad") && (v == 0 || v == 1)) s->mouse_pad = v;
         else if (!strcmp(key, "mouse_speed") && v >= PS4_MOUSE_SPEED_MIN && v <= PS4_MOUSE_SPEED_MAX) s->mouse_speed = v;
         else if (!strcmp(key, "metal")) s->metal = (v == 3 || v == 4) ? v : 0;

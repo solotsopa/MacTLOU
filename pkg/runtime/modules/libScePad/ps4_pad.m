@@ -169,6 +169,7 @@ typedef struct PadHostController {
   uint64_t last_active;
   ps4_pad_cal cal;
   ps4_pad_mapped mapped;
+  ps4_pad_chord chord;
 } PadHostController;
 static PadHostController g_host_pads[PAD_MAX_CONTROLLERS];
 static int g_host_pad_count;
@@ -288,7 +289,11 @@ static GCController *pad_controller(ps4_pad_mapped *mapped) {
     }
   }
   if (pick >= 0 && chosen.extendedGamepad) {
-    if (mapped) *mapped = g_host_pads[pick].mapped;
+    if (mapped) { // a read by the game: only those move the combinations on, so none misses a short press
+      *mapped = g_host_pads[pick].mapped;
+      if (ps4_pad_kind_from_category(chosen.productCategory.UTF8String) == PS4_PAD_KIND_XBOX)
+        ps4_pad_chords(&g_host_pads[pick].chord, get_time_micros(), mapped);
+    }
   } else if (mapped) {
     memset(mapped, 0, sizeof(*mapped));
     mapped->lx = mapped->ly = mapped->rx = mapped->ry = 128;
@@ -625,6 +630,28 @@ static uint8_t g_key_held[PAD_KEY_RS_RIGHT + 1]; // stick direction keys held, b
 static int g_key_sideways = 0;
 static int g_key_shake = 0;
 
+// Who holds the virtual pad sideways or shakes it: the key, or an Xbox controller's combination.
+enum { MOTION_BY_KEY = 1, MOTION_BY_PAD = 2 };
+
+static int motion_hold(int *held, int by, int on) { // 1 when it starts, -1 when it ends, 0 otherwise
+  const int was = *held;
+  *held = on ? was | by : was & ~by;
+  return (*held != 0) - (was != 0);
+}
+
+static void hold_sideways(int by, int on) {
+  if (motion_hold(&g_key_sideways, by, on)) {
+    start_turn(pad_script_clock_us(), pose_from_angles(g_key_sideways ? 90 : 0, 0, 0), 300000);
+  }
+}
+
+static void hold_shake(int by, int on) {
+  const int change = motion_hold(&g_key_shake, by, on);
+  const uint64_t now = change ? pad_script_clock_us() : 0;
+  if (change > 0) start_shake(now, UINT64_MAX, 1.0, 6.0);
+  if (change < 0) g_shake.end_us = now;
+}
+
 // One stick axis from its two direction keys: both or neither held centers it.
 static uint8_t key_axis(uint8_t negative, uint8_t positive) {
   if (negative == positive) return 128;
@@ -690,18 +717,10 @@ static void pad_key_apply(unsigned short keyCode, int isDown) {
     else g_key_buttons &= ~ORBIS_PAD_BUTTON_TOUCH_PAD;
     break;
   case PAD_KEY_TILT:
-    if (isDown != g_key_sideways) {
-      g_key_sideways = isDown;
-      start_turn(pad_script_clock_us(), pose_from_angles(isDown ? 90 : 0, 0, 0), 300000);
-    }
+    hold_sideways(MOTION_BY_KEY, isDown);
     break;
   case PAD_KEY_SHAKE:
-    if (isDown != g_key_shake) {
-      g_key_shake = isDown;
-      const uint64_t now = pad_script_clock_us();
-      if (isDown) start_shake(now, UINT64_MAX, 1.0, 6.0);
-      else g_shake.end_us = now;
-    }
+    hold_shake(MOTION_BY_KEY, isDown);
     break;
   case PAD_KEY_WALK:
     g_key_walk = isDown;
@@ -1095,8 +1114,11 @@ int32_t scePadReadState(int32_t handle, OrbisPadData *data) {
     ps4_pad_mapped pm;
     GCController *controller = pad_controller(&pm);
     rumble_sync(controller);
+    const bool gamepad = controller && controller.extendedGamepad;
+    hold_sideways(MOTION_BY_PAD, gamepad && pm.tilt); // ends too when the controller goes away
+    hold_shake(MOTION_BY_PAD, gamepad && pm.shake);
 
-    if (controller && controller.extendedGamepad) {
+    if (gamepad) {
       buttons |= pm.buttons;
       if (pm.l2 > l2) l2 = pm.l2;
       if (pm.r2 > r2) r2 = pm.r2;

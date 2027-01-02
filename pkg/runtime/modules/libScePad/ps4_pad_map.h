@@ -96,10 +96,35 @@ typedef struct ps4_pad_mapped {
     uint32_t buttons; // ScePadButton bits (L2/R2 bits included)
     uint8_t l2, r2;
     uint8_t lx, ly, rx, ry;
+    bool tilt, shake; // the virtual pad is held sideways / rattled (ps4_pad_chords)
 } ps4_pad_mapped;
 
 void ps4_pad_map(ps4_pad_kind kind, ps4_pad_layout layout, const ps4_pad_gc_input *in, ps4_pad_cal *cal,
                  ps4_pad_mapped *out);
+
+// An Xbox pad has no motion sensors: View held with the left stick's click tilts the pad, with the
+// right stick's click shakes it, for as long as both are held. View alone is the touch pad, which
+// the game acts on at once (it opens the backpack), so View reaches the game only when it is let go
+// (as a press of PS4_PAD_VIEW_TAP_US) or has been held for PS4_PAD_VIEW_HOLD_US without a stick click.
+// The View and stick clicks of a combination never reach the game.
+#define PS4_PAD_VIEW_HOLD_US 500000u
+#define PS4_PAD_VIEW_TAP_US 100000u
+typedef enum {
+    PS4_PAD_VIEW_UP = 0,
+    PS4_PAD_VIEW_WAITING, // down, not yet known what for
+    PS4_PAD_VIEW_TOUCH,   // down, as the touch pad
+    PS4_PAD_VIEW_CHORD,   // down, used in a combination
+} ps4_pad_view;
+
+// Per controller (zero-initialised = nothing held).
+typedef struct ps4_pad_chord {
+    ps4_pad_view view;
+    uint64_t down_us, tap_end_us;
+    uint32_t held_back; // stick clicks of a combination, until they are let go
+} ps4_pad_chord;
+
+// Applies the combinations to an Xbox pad's read at now_us.
+void ps4_pad_chords(ps4_pad_chord *c, uint64_t now_us, ps4_pad_mapped *m);
 
 // A stick value pair -> ScePad bytes (the calibration and dead zone above); i is 0 = left, 1 = right.
 void ps4_pad_stick(ps4_pad_cal *cal, int i, float x, float y_up, uint8_t *ox, uint8_t *oy);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // Keyboard and mouse prompts in the game's two picture styles: worn grey print on dark keys.
+// The flashlight's prompt for an Xbox controller is drawn the same way.
 import AppKit
 
 /// Three grey layers, top row first: the body of a key, its lines and letters, and a light fill.
@@ -137,6 +138,51 @@ struct PCButtons {
         return try b.draw(original, menu)
     }
 
+    /// A gameplay prompt: its colour and its cover.
+    private mutating func print(_ d: Drawing, _ colour: String, _ cover: String) -> [(String, Picture)] {
+        let at = worn(d, scale: 1, shadow: 3)
+        var c = Picture(d.width, d.height), t = c
+        for y in 0..<d.height {
+            for x in 0..<d.width {
+                let p = at(x, y), k = max(p.line, p.fill * 0.88) * p.wear, body = p.body * (188 + 34 * p.broad + 14 * p.fine)
+                c[x, y] = RGB(roundEven(Self.ink[0] * k), roundEven(Self.ink[1] * k), roundEven(Self.ink[2] * k))
+                let v = max(body, p.shadow * 95)
+                t[x, y] = RGB(repeating: roundEven(min(255, v + (255 - v) * max(p.line, p.fill) * (0.55 + 0.45 * p.wear))))
+            }
+        }
+        return [(colour + ".tga", c.flipped), (cover + ".tga", t.flipped)]
+    }
+
+    /// Shaking an Xbox controller, which has no motion sensors: View held with the right stick pressed in. The
+    /// game shows the two pictures in turn.
+    static func xboxShake() -> [(String, Picture)] {
+        var b = PCButtons()
+        return ["001", "002"].flatMap { n -> [(String, Picture)] in
+            let d = Drawing(128, 64) { p in
+                p.key("VIEW", 30, 32, 54, 36, 20, 2.6, 8)
+                let plus = CGMutablePath()
+                plus.move(to: CGPoint(x: 62, y: 32))
+                plus.addLine(to: CGPoint(x: 72, y: 32))
+                plus.move(to: CGPoint(x: 67, y: 27))
+                plus.addLine(to: CGPoint(x: 67, y: 37))
+                p.line(plus, 2.8)
+                p.shape(CGPath(ellipseIn: CGRect(x: 76, y: 12, width: 40, height: 40), transform: nil), 2.6)
+                p.text("RS", 96, 32, 21)
+                if n == "002" {
+                    for (radius, half) in [(CGFloat(24.5), CGFloat(0.5)), (29, 0.55)] {
+                        let a = CGMutablePath()
+                        for middle in [-CGFloat.pi / 4, .pi / 4] {
+                            a.move(to: CGPoint(x: 96 + radius * cos(middle - half), y: 32 + radius * sin(middle - half)))
+                            a.addArc(center: CGPoint(x: 96, y: 32), radius: radius, startAngle: middle - half, endAngle: middle + half, clockwise: false)
+                        }
+                        p.line(a, 2.2)
+                    }
+                }
+            }
+            return b.print(d, "controller-slap-\(n)-color", "controller-slap-\(n)-trans")
+        }
+    }
+
     private mutating func draw(_ original: (String) throws -> Picture, _ menu: [UInt8]) throws -> ([(String, Picture)], [UInt8]) {
         var out: [(String, Picture)] = []
         func key(_ s: String, _ w: CGFloat = 74, _ h: CGFloat = 74, _ size: CGFloat = 50, _ radius: CGFloat = 13) -> Drawing {
@@ -167,17 +213,7 @@ struct PCButtons {
             (Drawing(128, 64) { $0.key("G", 64, 30, 44, 44, 30, 2.6, 8) }, "controller-slap-001-color", "controller-slap-001-trans"),
             (shake, "controller-slap-002-color", "controller-slap-002-trans"),
         ] {
-            let at = worn(d, scale: 1, shadow: 3)
-            var c = Picture(d.width, d.height), t = c
-            for y in 0..<d.height {
-                for x in 0..<d.width {
-                    let p = at(x, y), k = max(p.line, p.fill * 0.88) * p.wear, body = p.body * (188 + 34 * p.broad + 14 * p.fine)
-                    c[x, y] = RGB(roundEven(Self.ink[0] * k), roundEven(Self.ink[1] * k), roundEven(Self.ink[2] * k))
-                    let v = max(body, p.shadow * 95)
-                    t[x, y] = RGB(repeating: roundEven(min(255, v + (255 - v) * max(p.line, p.fill) * (0.55 + 0.45 * p.wear))))
-                }
-            }
-            out += [(colour + ".tga", c.flipped), (cover + ".tga", t.flipped)]
+            out += print(d, colour, cover)
         }
 
         // The D-pad keeps the game's picture and gets the number keys: left 1, right 2, up 3, down 4.

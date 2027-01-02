@@ -288,6 +288,39 @@ static void case_select(void) {
     CHECK(ps4_pad_select(last, 3, 0) == 1, "three");
 }
 
+// View of an Xbox pad: the touch pad on its own, tilt and shake with a stick click
+static void case_chords(void) {
+    enum { VIEW = PS4_PADMAP_TOUCH_PAD, L3 = PS4_PADMAP_L3, R3 = PS4_PADMAP_R3, A = PS4_PADMAP_CROSS,
+           TILT = 1 << 30, SHAKE = 1 << 29 }; // in `out`: what the pad does
+    static const struct {
+        const char *name;
+        struct { unsigned ms; uint32_t in, out; } s[9]; // ends at the first ms 0
+    } t[] = {
+        {"tap", {{1, 0, 0}, {10, VIEW, 0}, {100, VIEW, 0}, {110, 0, VIEW}, {200, 0, VIEW}, {211, 0, 0}, {900, 0, 0}}},
+        {"tap seen late", {{10, VIEW, 0}, {400, 0, VIEW}, {700, 0, 0}}},
+        {"held", {{10, VIEW, 0}, {509, VIEW, 0}, {510, VIEW, VIEW}, {600, VIEW | R3, VIEW | R3}, {2000, VIEW, VIEW}, {2001, 0, 0}}},
+        {"shake", {{10, VIEW, 0}, {200, VIEW | R3, SHAKE}, {3000, VIEW | R3, SHAKE}, {3010, VIEW, 0}, {3020, 0, 0}, {3030, 0, 0}}},
+        {"tilt", {{10, VIEW, 0}, {200, VIEW | L3, TILT}, {3000, VIEW | L3, TILT}, {3010, VIEW, 0}, {3020, 0, 0}}},
+        {"both, and again", {{10, VIEW | R3, SHAKE}, {20, VIEW | R3 | L3, TILT | SHAKE}, {30, VIEW | L3, TILT},
+                             {40, VIEW, 0}, {900, VIEW, 0}, {950, VIEW | R3, SHAKE}, {960, 0, 0}}},
+        {"View let go first", {{10, VIEW, 0}, {20, VIEW | R3, SHAKE}, {30, R3, 0}, {900, R3, 0}, {910, 0, 0}, {920, R3, R3}}},
+        {"stick clicks alone", {{10, L3, L3}, {20, L3 | R3, L3 | R3}, {30, 0, 0}}},
+        {"other buttons pass", {{10, VIEW | A, A}, {20, VIEW | R3 | A, A | SHAKE}, {30, A, A}}},
+    };
+    for (unsigned i = 0; i < sizeof(t) / sizeof(t[0]); i++) {
+        ps4_pad_chord c;
+        memset(&c, 0, sizeof(c));
+        for (int k = 0; k < 9 && t[i].s[k].ms; k++) {
+            ps4_pad_mapped m;
+            memset(&m, 0, sizeof(m));
+            m.buttons = t[i].s[k].in;
+            ps4_pad_chords(&c, t[i].s[k].ms * 1000ull, &m);
+            const uint32_t got = m.buttons | (m.tilt ? TILT : 0) | (m.shake ? SHAKE : 0);
+            CHECK(got == t[i].s[k].out, "%s at %u ms: %#x, want %#x", t[i].name, t[i].s[k].ms, got, t[i].s[k].out);
+        }
+    }
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
         printf("usage: %s case\n", argv[0]);
@@ -296,6 +329,7 @@ int main(int argc, char **argv) {
     static const struct { const char *name; void (*fn)(void); } cases[] = {
         {"kind", case_kind}, {"faces", case_faces}, {"buttons", case_buttons}, {"triggers", case_triggers},
         {"sticks", case_sticks}, {"touchpad", case_touchpad}, {"select", case_select},
+        {"chords", case_chords},
     };
     for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
         if (!strcmp(argv[1], cases[i].name)) {

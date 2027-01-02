@@ -100,6 +100,31 @@ void ps4_pad_map(ps4_pad_kind kind, ps4_pad_layout layout, const ps4_pad_gc_inpu
     ps4_pad_stick(cal, 1, in->rx, in->ry, &out->rx, &out->ry);
 }
 
+void ps4_pad_chords(ps4_pad_chord *c, uint64_t now_us, ps4_pad_mapped *m) {
+    const uint32_t sticks = m->buttons & (PS4_PADMAP_L3 | PS4_PADMAP_R3);
+    if (m->buttons & PS4_PADMAP_TOUCH_PAD) {
+        if (c->view == PS4_PAD_VIEW_UP) {
+            c->view = PS4_PAD_VIEW_WAITING;
+            c->down_us = now_us;
+        }
+        if (c->view == PS4_PAD_VIEW_WAITING) {
+            if (sticks) c->view = PS4_PAD_VIEW_CHORD;
+            else if (now_us - c->down_us >= PS4_PAD_VIEW_HOLD_US) c->view = PS4_PAD_VIEW_TOUCH;
+        }
+    } else {
+        if (c->view == PS4_PAD_VIEW_WAITING) c->tap_end_us = now_us + PS4_PAD_VIEW_TAP_US;
+        c->view = PS4_PAD_VIEW_UP;
+    }
+    c->held_back &= sticks;
+    if (c->view == PS4_PAD_VIEW_CHORD) {
+        c->held_back |= sticks;
+        m->tilt = (sticks & PS4_PADMAP_L3) != 0;
+        m->shake = (sticks & PS4_PADMAP_R3) != 0;
+    }
+    m->buttons &= ~(PS4_PADMAP_TOUCH_PAD | c->held_back);
+    if (c->view == PS4_PAD_VIEW_TOUCH || now_us < c->tap_end_us) m->buttons |= PS4_PADMAP_TOUCH_PAD;
+}
+
 bool ps4_pad_mapped_active(const ps4_pad_mapped *m) {
     if (m->buttons) return true;
     if (m->l2 > 80 || m->r2 > 80) return true;

@@ -82,6 +82,11 @@ for (format, name) in [(TextureRecord.bc1, "colour"), (TextureRecord.bc4, "one c
 var random = SeededRandom(11)
 expect(abs(random.unit() - 0.4523795535098186) < 1e-15 && abs(random.unit() - 0.559772386080496) < 1e-15, "the random numbers are the known ones")
 
+// Button pictures
+let shake = PCButtons.xboxShake()
+expect(shake.map(\.0) == ["001-color", "001-trans", "002-color", "002-trans"].map { "controller-slap-\($0).tga" }, "the Xbox shake pictures have the game's names")
+expect(shake.allSatisfy { $0.1.width == 128 && $0.1.height == 64 } && shake[0].1.pixels != shake[2].1.pixels, "the Xbox shake pictures are two different ones of the game's size")
+
 // Fonts
 func fontTable(_ width: Int) -> [UInt8] {
     Array((["info face=\"x\"", "chars count=52"] + (Array(65...90) + Array(97...122)).map { "char id=\($0) x=0 y=0 width=\(width) height=20 xoffset=1 yoffset=2 xadvance=9 page=0 chnl=1" }).joined(separator: "\r\n").utf8)

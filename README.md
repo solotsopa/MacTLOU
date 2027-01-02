@@ -131,7 +131,9 @@ This makes `dist/MacTLOU Builder.app`. To build a game without the window:
 **Full screen:** `⌘ Return`, `⌃ ⌘ F` or `🌐 F`<br>
 **Free the pointer:** `⌃ ⌘`, then click the picture to go back
 
-On a trackpad, aim with `Left Option` and fire with `R`. On an Xbox controller, View is the touch pad.
+On a trackpad, aim with `Left Option` and fire with `R`.
+
+**On an Xbox controller**, View is the touch pad. It has no motion sensors, so hold View and press a stick in: the right one **shakes**, as for the flashlight, and the left one **tilts**.
 
 ## Settings
 

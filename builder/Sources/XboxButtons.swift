@@ -17,7 +17,7 @@ enum XboxButtons {
         for (key, letters) in [("l1", "LB"), ("r1", "RB")] { try g.make(original, "button02-\(key)-color.tga", "button02-\(key)-trans.tga", letters, 32, nil, .box(5, bottom: 5)) }
         for (key, letters) in [("l2", "LT"), ("r2", "RT")] { try g.make(original, "button02-\(key)-color.tga", "button02-\(key)-trans.tga", letters, 33, nil, .box(5, bottom: 16), dy: -4) }
         try g.make(original, "button-l3-color.tga", "button-l3-trans.tga", "LS", 46, nil, .round(36))
-        return (g.out, try Menu.draw(menu))
+        return (g.out + PCButtons.xboxShake(), try Menu.draw(menu))
     }
 
     private struct Gameplay {

@@ -13,6 +13,23 @@ struct BuildOptions {
     var replace = false
 }
 
+enum Disk {
+    /// Bytes that can be used in `folder`; nil when macOS doesn't say.
+    static func free(_ folder: URL) -> Int64? {
+        let v = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
+        // The first one counts what macOS can clear, but it is 0 for every disk but the startup disk.
+        return [v?.volumeAvailableCapacityForImportantUsage, v?.volumeAvailableCapacity.map(Int64.init)].compactMap { $0 }.max()
+    }
+
+    /// exFAT, FAT and NTFS keep a file's extra data in a second file next to it, and then an app can't be signed.
+    static func cannotHoldApps(_ folder: URL) -> Bool {
+        var s = statfs()
+        guard statfs(folder.path, &s) == 0 else { return false }
+        let format = withUnsafeBytes(of: s.f_fstypename) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        return ["exfat", "msdos", "ntfs"].contains(format.lowercased())
+    }
+}
+
 final class Build: @unchecked Sendable {
     enum Step: String, CaseIterable {
         case copy = "Copying the game", extras = "Making the extras", analyze = "Reading the game's code", compile = "Compiling for your Mac", finish = "Finishing the app"
@@ -67,6 +84,11 @@ final class Build: @unchecked Sendable {
         let fm = FileManager.default
         guard fm.isWritableFile(atPath: options.destination.path) else { throw ModError("The app can't be saved in \(options.destination.path).") }
         if fm.fileExists(atPath: app.path), !options.replace { throw ModError("\(app.lastPathComponent) already exists in that folder.") }
+        let eboot = [options.update, options.game].compactMap { $0?.url.appendingPathComponent("eboot.bin") }.first { fm.fileExists(atPath: $0.path) }
+        if let eboot, Program.isEncrypted(eboot) { throw ModError("This copy of the game is still encrypted. MacTLOU needs a decrypted one.") }
+        if Disk.cannotHoldApps(options.destination) {
+            throw ModError("Mac apps don't work on this disk, because it has a Windows format. Save the app on your Mac, or on a disk with the Mac format APFS.")
+        }
         let to = options.destination.standardizedFileURL.path + "/"
         for f in [options.game, options.update].compactMap({ $0 }) where to.hasPrefix(f.url.standardizedFileURL.path + "/") {
             throw ModError("Choose a place outside of the game's folder for the app.")
@@ -75,10 +97,34 @@ final class Build: @unchecked Sendable {
 
     // MARK: Steps
 
+    private static let workPrefix = ".MacTLOU-build-"
+
+    /// Removes the work folders of builders that were stopped by force: each can hold a whole copy of the game.
+    static func removeLeftovers(in folder: URL) {
+        let fm = FileManager.default
+        for name in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasPrefix(workPrefix) {
+            guard let pid = Int32(name.dropFirst(workPrefix.count)), pid > 0, !isBuilder(pid) else { continue }
+            try? fm.removeItem(at: folder.appendingPathComponent(name))
+        }
+    }
+
+    /// Whether the process is a builder that runs now. Numbers are used again, so it has to be this program.
+    private static func isBuilder(_ pid: Int32) -> Bool {
+        func program(_ p: Int32) -> String? {
+            var path = [CChar](repeating: 0, count: 4096)
+            return proc_pidpath(p, &path, UInt32(path.count)) > 0 ? (String(cString: path) as NSString).lastPathComponent : nil
+        }
+        if kill(pid, 0) != 0, errno == ESRCH { return false }
+        guard let other = program(pid) else { return true }
+        return other == program(getpid())
+    }
+
     /// Returns the finished app.
     func run() throws -> URL {
         try check()
-        let fm = FileManager.default, work = options.destination.appendingPathComponent(".MacTLOU-build-\(ProcessInfo.processInfo.processIdentifier)")
+        Self.removeLeftovers(in: options.destination)
+        if let n = options.game.missingNote { warn(n) }
+        let fm = FileManager.default, work = options.destination.appendingPathComponent(Self.workPrefix + "\(ProcessInfo.processInfo.processIdentifier)")
         try? fm.removeItem(at: work)
         defer { try? fm.removeItem(at: work) }
         let bundle = work.appendingPathComponent(app.lastPathComponent), contents = bundle.appendingPathComponent("Contents"), data = contents.appendingPathComponent("SharedSupport")
@@ -107,19 +153,18 @@ final class Build: @unchecked Sendable {
     }
 
     private func files(_ root: URL) throws -> [(path: String, size: Int)] {
-        let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey], base = root.resolvingSymlinksInPath().path + "/"
-        guard let e = FileManager.default.enumerator(at: root.resolvingSymlinksInPath(), includingPropertiesForKeys: Array(keys), options: .skipsHiddenFiles) else { throw ModError("The game's folder can't be read.") }
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey]
+        guard let e = FileManager.default.enumerator(at: root.resolvingSymlinksInPath(), includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles, .producesRelativePathURLs]) else { throw ModError("The game's folder can't be read.") }
         return try e.compactMap { item in
             guard let u = item as? URL else { return nil }
             let v = try u.resourceValues(forKeys: keys)
-            guard v.isRegularFile == true, u.path.hasPrefix(base) else { return nil }
-            return (String(u.path.dropFirst(base.count)), v.fileSize ?? 0)
+            return v.isRegularFile == true ? (u.relativePath, v.fileSize ?? 0) : nil
         }
     }
 
     private func copyGame(to data: URL) throws {
         report(.copy, 0)
-        let fm = FileManager.default, volume: Set<URLResourceKey> = [.volumeIdentifierKey, .volumeSupportsFileCloningKey, .volumeAvailableCapacityForImportantUsageKey]
+        let fm = FileManager.default, volume: Set<URLResourceKey> = [.volumeIdentifierKey, .volumeSupportsFileCloningKey]
         // The update's files go over the game's, except for the game's own button pictures of an app made earlier.
         var source: [String: (root: URL, size: Int)] = [:]
         for f in [options.game, options.update].compactMap({ $0 }) {
@@ -135,7 +180,10 @@ final class Build: @unchecked Sendable {
             let clones = to.volumeSupportsFileCloning == true && from.volumeIdentifier?.isEqual(to.volumeIdentifier) == true
             if !clones { needed += f.value }
         }
-        if let free = to.volumeAvailableCapacityForImportantUsage, free < Int64(needed) {
+        if options.buttons, to.volumeSupportsFileCloning != true { // both sets of button pictures are whole copies there
+            needed += 2 * ["data.psarc", "patch.psarc", "build/ps4/main/common.psarc"].reduce(0) { $0 + (source[$1]?.size ?? 0) }
+        }
+        if let free = Disk.free(options.destination), free < Int64(needed) {
             throw ModError("There isn't enough free space: the build needs \(ByteCountFormatter.string(fromByteCount: Int64(needed), countStyle: .file)), and \(ByteCountFormatter.string(fromByteCount: free, countStyle: .file)) is free.")
         }
 

@@ -143,11 +143,54 @@ let patch = Program.patchFile(titleID: "CUSA00557", version: "01.11")
 expect(patch.contains("Address=\"0xf3d887\" Value=\"C5F82E05194D5C00\"") && patch.contains("Address=\"0xf3d92f\" Value=\"C5FB1005A13D5900\"") && patch.contains("<ID>CUSA00557</ID>"),
        "the wait limit is the patch of docs/patches")
 
+// A program that is still encrypted
+func container(_ flags: [Int]) -> Data {
+    func le(_ x: Int, _ n: Int) -> [UInt8] { be(x, n).reversed() }
+    let head: [UInt8] = [0x4f, 0x15, 0x3d, 0x1d] + [UInt8](repeating: 0, count: 20) + le(flags.count, 2) + [UInt8](repeating: 0, count: 6)
+    return Data(head + flags.flatMap { le($0, 8) + [UInt8](repeating: 0, count: 24) })
+}
+let locked = folder.appendingPathComponent("locked.bin")
+try container([0x110004, 0x2806]).write(to: locked)
+expect(Program.isEncrypted(locked), "an encrypted program is recognized")
+try container([0x110004, 0x2804]).write(to: locked)
+expect(!Program.isEncrypted(locked), "a decrypted one is not taken for one")
+try Data([0x7f, 0x45, 0x4c, 0x46, 2]).write(to: locked)
+expect(!Program.isEncrypted(locked) && !Program.isEncrypted(folder.appendingPathComponent("nothing")), "nor a plain ELF or no file")
+
+// Missing levels
+let whole = try gameFolder("whole", "The Last of Us™ Remastered", "CUSA00556", "01.11"), levels = whole.appendingPathComponent("build/ps4/main")
+try FileManager.default.createDirectory(at: levels, withIntermediateDirectories: true)
+for f in GameFolder.storyFiles { try Data([1]).write(to: levels.appendingPathComponent(f + ".psarc")) }
+expect(try GameFolder(whole).missingNote == nil, "a complete game has nothing missing")
+try FileManager.default.removeItem(at: levels.appendingPathComponent("world-mall.psarc"))
+try Data().write(to: levels.appendingPathComponent("world-outskirts-textures.psarc"))
+expect(try GameFolder(whole).missingFiles == ["world-mall.psarc", "world-outskirts-textures.psarc"], "a missing and an empty level are named")
+let untitled = try gameFolder("untitled", "", "CUSA00556", "01.11")
+try FileManager.default.createDirectory(at: untitled.appendingPathComponent("build/ps4/main"), withIntermediateDirectories: true)
+try Data([1]).write(to: untitled.appendingPathComponent("build/ps4/main/world-tommys-dam.psarc"))
+expect(try GameFolder(untitled).appName == "The Last of Us Remastered", "a game without a title still gives an app with a name")
+
+// Disks and leftovers
+expect((Disk.free(folder) ?? 0) > 0 && !Disk.cannotHoldApps(folder), "this disk has free space and can hold apps")
+let place = folder.appendingPathComponent("place"), dead = Process()
+dead.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+try dead.run()
+dead.waitUntilExit()
+let mine = ".MacTLOU-build-\(getpid())", gone = ".MacTLOU-build-\(dead.processIdentifier)", launchd = ".MacTLOU-build-1", user = ".MacTLOU-build-notes"
+for n in [mine, gone, launchd, user] { try FileManager.default.createDirectory(at: place.appendingPathComponent(n + "/The Last of Us Remastered.app"), withIntermediateDirectories: true) }
+Build.removeLeftovers(in: place)
+expect(try Set(FileManager.default.contentsOfDirectory(atPath: place.path)) == [mine, user], "only folders of builders that don't run any more are removed")
+
 // The checks before a build
+func encryptedGame() throws -> GameFolder {
+    let u = try gameFolder("encrypted", "The Last of Us™ Remastered", "CUSA00556", "01.11")
+    try container([0x2806]).write(to: u.appendingPathComponent("eboot.bin"))
+    return try GameFolder(u)
+}
 let out = folder.appendingPathComponent("out")
 try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 let old = try GameFolder(gameFolder("old", "The Last of Us™ Remastered", "CUSA00556", "01.00")), other = try GameFolder(gameFolder("other-update", "The Last of Us™ Remastered", "CUSA00552", "01.11"))
-for (what, o) in [("an update older than the game", BuildOptions(game: game, update: old, destination: out)), ("an update of another release", BuildOptions(game: old, update: other, destination: out)),
+for (what, o) in [("an encrypted game", BuildOptions(game: try encryptedGame(), destination: out)), ("an update older than the game", BuildOptions(game: game, update: old, destination: out)), ("an update of another release", BuildOptions(game: old, update: other, destination: out)),
                   ("an incomplete game", BuildOptions(game: game, destination: out)), ("a place inside of the game's folder", BuildOptions(game: game, destination: game.url))] {
     expect(fails { _ = try Build(o).run() }, "\(what) is refused")
 }

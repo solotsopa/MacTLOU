@@ -37,7 +37,31 @@ struct GameFolder: Equatable {
     var icon: URL { url.appendingPathComponent("sce_sys/icon0.png") }
 
     /// The app's file name: the game's name without marks that are awkward in a path.
-    var appName: String { title.filter { !"™®©/:".contains($0) }.trimmingCharacters(in: .whitespaces) }
+    var appName: String {
+        let name = title.filter { !"™®©/:".contains($0) }.trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? "The Last of Us Remastered" : name
+    }
+
+    /// The story's archives, which every complete copy has. The game starts without most of them, and then stops
+    /// at a level or shows it blurred.
+    static let storyFiles = ["bin", "core", "sp-common"] + ["bills", "home", "hunter-city", "lab", "lakeside", "mall", "military-city", "outskirts", "suburbs",
+                                                            "tommys-dam", "university", "wild"].flatMap { ["world-\($0)", "world-\($0)-textures"] }
+
+    /// Names of the story's archives that this copy lacks, or has as empty files.
+    var missingFiles: [String] {
+        Self.storyFiles.map { $0 + ".psarc" }.filter {
+            let size = (try? FileManager.default.attributesOfItem(atPath: url.appendingPathComponent("build/ps4/main/" + $0).path))?[.size] as? Int
+            return (size ?? 0) == 0
+        }
+    }
+
+    /// What to tell about them; nil for a complete copy.
+    var missingNote: String? {
+        let names = missingFiles
+        guard !names.isEmpty else { return nil }
+        let some = names.prefix(5).joined(separator: ", ") + (names.count > 5 ? " and \(names.count - 5) more" : "")
+        return "This copy is incomplete, so some levels will look blurred or won't load. Missing from build/ps4/main: \(some)."
+    }
 
     /// Strings of a param.sfo.
     static func parameters(_ d: [UInt8]) throws -> [String: String] {

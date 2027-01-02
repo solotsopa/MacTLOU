@@ -37,6 +37,14 @@ struct Program {
         self.parts = parts
     }
 
+    /// Whether a part of the program in Sony's container is still encrypted: nobody but a PS4 can read it then.
+    static func isEncrypted(_ url: URL) -> Bool {
+        guard let f = try? FileHandle(forReadingFrom: url), let d = try? f.read(upToCount: 32 + 64 * 32) else { return false }
+        let b = [UInt8](d)
+        guard b.count >= 32, b[0..<4].elementsEqual([0x4f, 0x15, 0x3d, 0x1d]) else { return false }
+        return (0..<b.le16(0x18)).contains { 64 + $0 * 32 <= b.count && b.le32(32 + $0 * 32) & 2 != 0 }
+    }
+
     func has(_ code: [UInt8], at address: Int) -> Bool {
         parts.contains { p in
             let o = address - p.address, from = p.position + o

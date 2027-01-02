@@ -7,7 +7,8 @@ final class Model: ObservableObject {
     enum Phase { case setup, building, done(URL), failed(String) }
 
     @Published var phase = Phase.setup
-    @Published var game: GameFolder?
+    @Published var game: GameFolder? { didSet { missing = game?.missingNote } }
+    @Published private(set) var missing: String?
     @Published var update: GameFolder?
     @Published var problem: String?
     @Published var buttons = true
@@ -35,6 +36,11 @@ final class Model: ObservableObject {
     var canUpdate: Bool { game != nil && version < GameFolder.latestVersion }
     var canBuild: Bool { game != nil && hasTools && hasLibraries }
     var isBuilding: Bool { if case .building = phase { return true } else { return false } }
+
+    init() {
+        let folder = destination
+        DispatchQueue.global(qos: .utility).async { Build.removeLeftovers(in: folder) }
+    }
 
     func checkTools() {
         hasTools = Tools.hasCommandLineTools
@@ -273,6 +279,9 @@ private struct SetupView: View {
                     GameCard(game: g, version: model.update?.shortVersion ?? g.shortVersion)
                     Spacer()
                     Button("Change…") { model.pickGame() }
+                }
+                if let m = model.missing {
+                    Label(m, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if !model.isTested {
                     HStack {

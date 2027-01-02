@@ -17,7 +17,7 @@ Mouse, keyboard or controller. No emulator, no virtual machine.
 
 **[Download MacTLOU Builder](https://github.com/solotsopa/MacTLOU/releases/latest)**
 
-[Get started](#get-started) · [Controls](#controls) · [Settings](#settings) · [Tested](#tested) · [Credits](#credits)
+[Get started](#get-started) · [Controls](#controls) · [Settings](#settings) · [Tested](#tested) · [Credits](#credits) · [Report a problem](https://github.com/solotsopa/MacTLOU/issues/new)
 
 <br>
 
@@ -50,7 +50,7 @@ Mouse, keyboard or controller. No emulator, no virtual machine.
 
 MacTLOU Builder turns your copy of the game into a normal Mac app, with the game's own icon and name.
 
-**You need** a Mac with Apple Silicon and macOS 13 or later, and about 4 GB of free space (plus the size of the game, if it is on another disk). The builder tells you if one of these is missing:
+**You need** a Mac with Apple Silicon and macOS 13 or later, and about 4 GB of free space (plus the size of the game, if it is on another disk). The app can be saved on an external drive too, if it has the Mac format APFS. The builder tells you if one of these is missing:
 
 ```bash
 xcode-select --install
@@ -74,7 +74,7 @@ It's the folder with `eboot.bin` and `sce_sys`. Any release and version is fine.
 
 ### 3. Click Build
 
-It takes about 3 minutes on an M2 MacBook Air. Your game folder is only read, never changed.
+It takes about 3 minutes on an M2 MacBook Air. Your game folder is only read, never changed. If levels are missing from your copy, the builder names the files.
 
 <img alt="The builder at work, compiling the game" src="images/guide-2.png" width="460">
 
@@ -167,6 +167,8 @@ With mouse controls off, the keyboard has [PS4Recomp's layout](https://github.co
 **MacTLOU:** `CUSA00556` 1.11 on an M2 MacBook Air, in the early chapters of the story. The later chapters, Left Behind and Factions are untested, and so are climbing and pushing objects with the mouse. The lettering fix was checked in the game in Greek; Czech, Russian and Turkish use the same corrected font.
 
 **Untested, but should work:** version 1.00, and other releases such as `CUSA00552` and `CUSA00557`. Version 1.00 of `CUSA00556` ran through the menu and the start of the prologue here, before MacTLOU's own changes. Two things only work with the 1.11 program, which the builder recognizes by itself: the mouse camera (otherwise the mouse is the right stick) and the longer limit for slow frames.
+
+**Something wrong, or a release that works?** [Tell us](https://github.com/solotsopa/MacTLOU/issues/new), with your Mac, the version of the game and what happened.
 
 **Reported by others,** with their own projects:
 
